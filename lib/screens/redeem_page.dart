@@ -18,7 +18,7 @@ class RedeemPage extends StatefulWidget {
 }
 
 class _RedeemPageState extends State<RedeemPage> {
-  static const String baseUrl = 'http://54.255.150.15/mobile-api';
+  static const String baseUrl = 'https://54.255.150.15/mobile-api';
 
   final TextEditingController searchController = TextEditingController();
 

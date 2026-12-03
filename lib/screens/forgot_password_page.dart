@@ -42,7 +42,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     try {
       final response = await http
           .post(
-            Uri.parse("http://54.255.150.15/mobile-api/forgot"),
+            Uri.parse("https://54.255.150.15/mobile-api/forgot"),
             headers: {"Content-Type": "application/json"},
             body: jsonEncode({"phone": phone}),
           )

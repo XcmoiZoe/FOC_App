@@ -44,7 +44,7 @@ class _LoginPageState extends State<LoginPage> {
 
     try {
       final res = await http.post(
-        Uri.parse("http://54.255.150.15/mobile-api/login"),
+        Uri.parse("https://54.255.150.15/mobile-api/login"),
         headers: {"Content-Type": "application/json"},
         body: jsonEncode({
           "member_code": memberCode,
@@ -81,9 +81,9 @@ class _LoginPageState extends State<LoginPage> {
           error = data["message"] ?? "Login Failed";
         });
       }
-    } catch (e) {
+    } catch (_) {
       setState(() {
-        error = "Error: $e";
+        error = "Unable to connect. Please try again.";
       });
     }
 
@@ -270,8 +270,10 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         ),
                         const SizedBox(height: 18),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 4,
                           children: [
                             const Text(
                               "Don't have an account? ",
@@ -287,9 +289,12 @@ class _LoginPageState extends State<LoginPage> {
                                 );
                               },
                               child: Text(
-                                  "Sign Up",
-                                  style: GoogleFonts.poppins(color: AppTheme.primaryPurple, fontWeight: FontWeight.bold),
+                                "Sign Up",
+                                style: GoogleFonts.poppins(
+                                  color: AppTheme.primaryPurple,
+                                  fontWeight: FontWeight.bold,
                                 ),
+                              ),
                             ),
                           ],
                         ),

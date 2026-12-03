@@ -10,10 +10,11 @@ import 'package:flutter/foundation.dart';
 import '../screens/about_page.dart';
 import 'package:http/http.dart' as http;
 import 'package:share_plus/share_plus.dart';
-import 'redeem_page.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
+import '../widgets/banner_ad_widget.dart';
+
 
 String formatActivityClaimDate(DateTime date) {
   return '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
@@ -57,18 +58,20 @@ late AnimationController _confettiController;
 
 bool _isSpinning = false;
 bool _showConfetti = false;
+bool _homePopupShown = false;
 
 double _currentTurns = 0.0;
   // Hotspot map
   GoogleMapController? hotspotMapController;
   Set<Marker> hotspotMarkers = {};
-  final String hotspotApiUrl = "http://54.255.150.15/mobile-api/location";
+  final String hotspotApiUrl = "https://54.255.150.15/mobile-api/location";
 
   int earnedPoints = 0;
 // Toggle this to control the Rewards Store section only.
 // true  -> shows "Coming Soon" card
 // false -> shows the real "Rewards You Can Redeem" list
 bool isRewardsStoreComingSoon = false;
+
 void showComingSoonDialog(String feature) {
   showDialog(
     context: context,
@@ -125,7 +128,7 @@ Future<void> checkForAppUpdate() async {
 
     final response = await http.get(
       Uri.parse(
-        'http://54.255.150.15/mobile-api/app-version',
+        'https://54.255.150.15/mobile-api/app-version',
       ),
     );
 
@@ -192,12 +195,24 @@ Future<void> checkForAppUpdate() async {
       return PopScope(
         canPop: !forceUpdate,
         child: AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
           title: Text(
             data['title'] ?? 'New Update Available',
+            style: const TextStyle(
+              color: Color(0xFF2D0A4E),
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           content: Text(
             data['message'] ??
                 'A new version of YES! Free WiFi is available.',
+            style: const TextStyle(
+              color: Colors.black87,
+              fontSize: 15,
+              height: 1.4,
+            ),
           ),
           actions: [
             if (!forceUpdate)
@@ -205,6 +220,9 @@ Future<void> checkForAppUpdate() async {
                 onPressed: () {
                   Navigator.pop(context);
                 },
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.black54,
+                ),
                 child: const Text('Later'),
               ),
 
@@ -237,6 +255,7 @@ void initState() {
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
     checkForAppUpdate();
+    _showHomePopup();
   });
 
  
@@ -264,6 +283,17 @@ _confettiController = AnimationController(
     loadRecentActivity();
     loadActivityCount();
     loadHotspotLocations();
+  }
+
+  void _showHomePopup() {
+    if (_homePopupShown || !mounted) return;
+    _homePopupShown = true;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => const _HomePopupGifDialog(),
+    );
   }
 
   Future<void> loadHotspotLocations() async {
@@ -358,7 +388,7 @@ double getTurnsForIndex(int index, {int extraSpins = 6}) {
 
       // === API CALL ===
       final resp = await http.post(
-        Uri.parse('http://54.255.150.15/mobile-api/roulette'),
+        Uri.parse('https://54.255.150.15/mobile-api/roulette'),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
@@ -684,14 +714,14 @@ setState(() {
     final token = prefs.getString('token');
     if (token == null) return;
 
-    await http.post(Uri.parse('http://54.255.150.15/mobile-api/read-notifications'), headers: {'Authorization': 'Bearer $token'});
+    await http.post(Uri.parse('https://54.255.150.15/mobile-api/read-notifications'), headers: {'Authorization': 'Bearer $token'});
 
     setState(() {
       activityCount = 0;
     });
 
     try {
-      final response = await http.post(Uri.parse('http://54.255.150.15/mobile-api/activity-history'), headers: {'Authorization': 'Bearer $token'});
+      final response = await http.post(Uri.parse('https://54.255.150.15/mobile-api/activity-history'), headers: {'Authorization': 'Bearer $token'});
       final data = jsonDecode(response.body);
       if (data['success'] != true) return;
       final activities = data['activities'] as List<dynamic>;
@@ -733,7 +763,7 @@ setState(() {
     if (token == null || token.isEmpty) return;
 
     try {
-      final response = await http.post(Uri.parse('http://54.255.150.15/mobile-api/profile'), headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'});
+      final response = await http.post(Uri.parse('https://54.255.150.15/mobile-api/profile'), headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'});
       final data = jsonDecode(response.body);
       if (data['success'] == true) {
         final user = data['user'];
@@ -799,7 +829,7 @@ Future<void> loadSurvey() async {
 
     final response = await http.get(
       Uri.parse(
-        'http://54.255.150.15/mobile-api/survey',
+        'https://54.255.150.15/mobile-api/survey',
       ),
       headers: {
         'Authorization': 'Bearer $token',
@@ -1309,7 +1339,7 @@ Future<void> loadSurvey() async {
 
       final response = await http.post(
         Uri.parse(
-          'http://54.255.150.15/mobile-api/survey/submit',
+          'https://54.255.150.15/mobile-api/survey/submit',
         ),
         headers: {
           'Authorization': 'Bearer $token',
@@ -1436,7 +1466,7 @@ Future<void> loadSurvey() async {
 
     // Support relative paths from the API.
     if (imageUrl.isNotEmpty && !imageUrl.startsWith('http://') && !imageUrl.startsWith('https://')) {
-      imageUrl = 'http://54.255.150.15/${imageUrl.replaceFirst(RegExp(r'^/+'), '')}';
+      imageUrl = 'https://54.255.150.15/${imageUrl.replaceFirst(RegExp(r'^/+'), '')}';
     }
 
     if (imageUrl.isEmpty) {
@@ -1478,7 +1508,7 @@ Future<void> loadSurvey() async {
 
   Future<void> loadRewards() async {
     try {
-      final response = await http.get(Uri.parse('http://54.255.150.15/mobile-api/rewards'));
+      final response = await http.get(Uri.parse('https://54.255.150.15/mobile-api/rewards'));
       final data = jsonDecode(response.body);
       if (data['success'] == true) {
         setState(() {
@@ -1509,7 +1539,7 @@ Future<void> loadSurvey() async {
     if (token == null || token.isEmpty) return;
 
     try {
-      final response = await http.post(Uri.parse('http://54.255.150.15/mobile-api/activity-count'), headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'});
+      final response = await http.post(Uri.parse('https://54.255.150.15/mobile-api/activity-count'), headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'});
       final data = jsonDecode(response.body);
       if (data['success'] == true) {
         setState(() {
@@ -1527,7 +1557,7 @@ Future<void> loadSurvey() async {
     if (token == null) return;
 
     try {
-      final response = await http.post(Uri.parse('http://54.255.150.15/mobile-api/activity'), headers: {'Authorization': 'Bearer $token'});
+      final response = await http.post(Uri.parse('https://54.255.150.15/mobile-api/activity'), headers: {'Authorization': 'Bearer $token'});
       final data = jsonDecode(response.body);
       if (data['success'] == true && data['activity'] != null) {
         final activity = data['activity'];
@@ -1548,7 +1578,7 @@ Future<void> loadSurvey() async {
     if (token == null) return;
 
     try {
-      final response = await http.post(Uri.parse('http://54.255.150.15/mobile-api/redeem'), headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'}, body: jsonEncode({'reward_id': rewardId}));
+      final response = await http.post(Uri.parse('https://54.255.150.15/mobile-api/redeem'), headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'}, body: jsonEncode({'reward_id': rewardId}));
       final data = jsonDecode(response.body);
 
       if (data['success'] == true) {
@@ -1590,7 +1620,7 @@ Future<void> loadSurvey() async {
 
     try {
       final response = await http.post(
-        Uri.parse('http://54.255.150.15/mobile-api/daily-login'),
+        Uri.parse('https://54.255.150.15/mobile-api/daily-login'),
         headers: {'Authorization': 'Bearer $token'},
       );
 
@@ -1623,7 +1653,7 @@ Future<void> watchVideo() async {
   try {
     final response = await http.get(
       Uri.parse(
-        'http://54.255.150.15/mobile-api/watch-video',
+        'https://54.255.150.15/mobile-api/watch-video',
       ),
       headers: {
         'Authorization': 'Bearer $token',
@@ -1724,7 +1754,7 @@ Future<void> watchVideo() async {
   }
 
   if (videoUrl.startsWith('/')) {
-    videoUrl = 'http://54.255.150.15$videoUrl';
+    videoUrl = 'https://54.255.150.15$videoUrl';
   }
 
   final adId = int.tryParse(ad['id'].toString());
@@ -1774,7 +1804,7 @@ Future<void> watchVideo() async {
 
     try {
       final response = await http.post(
-        Uri.parse('http://54.255.150.15/mobile-api/invite-friend'),
+        Uri.parse('https://54.255.150.15/mobile-api/invite-friend'),
         headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
         body: jsonEncode({'referral_code': memberCode}),
       );
@@ -1842,9 +1872,14 @@ Future<void> watchVideo() async {
                           ),
                       ],
                     ),
+
                   ],
                 ),
               ),
+
+              const SizedBox(height: 10),
+
+              const BannerAdWidget(),
 
               const SizedBox(height: 15),
 
@@ -1932,60 +1967,33 @@ Future<void> watchVideo() async {
 
               const SizedBox(height: 16),
 
-         // Redeem CTA
-Padding(
-  padding: const EdgeInsets.symmetric(horizontal: 16),
-  child: Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: const Color(0xFF4A2490),
-      borderRadius: BorderRadius.circular(24),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Redeem your points for exciting rewards!',
-          style: GoogleFonts.poppins(
-            color: Colors.white,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+              const BannerAdWidget(),
 
-        const SizedBox(height: 20),
+              const SizedBox(height: 16),
 
-        SizedBox(
-          height: 52,
-          child: ElevatedButton(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => RedeemPage(
-                    memberCode: memberCode,
+              // Promotional banner
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: GestureDetector(
+                    onTap: () async {
+                      final uri = Uri.parse(
+                        'https://bingoplus.com/gc/bus?palcode=1976577944109010944',
+                      );
+                      await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
+                    child: Image.asset(
+                      'assets/ads-section.png',
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
                   ),
                 ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFFC107),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
               ),
-            ),
-            child: Text(
-              'Redeem Now',
-              style: GoogleFonts.poppins(
-                color: const Color(0xFF4C1D95),
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ),
-      ],
-    ),
-  ),
-),
               const SizedBox(height: 16),
 
               // Hotspots
@@ -1998,7 +2006,7 @@ Padding(
                   GestureDetector(
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutPage())),
                     child: Container(
-                      height: 160,
+                      height: 260,
                       decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: const Color(0xFF2A125A)),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(16),
@@ -2050,248 +2058,8 @@ Padding(
 
               const SizedBox(height: 24),
 
-           
+             const BannerAdWidget(),
 
-     // Suggested rewards / Rewards Store
-Padding(
-  padding: const EdgeInsets.symmetric(horizontal: 16),
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(
-        'Rewards You Can Redeem',
-        style: GoogleFonts.poppins(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
-        ),
-      ),
-      const SizedBox(height: 16),
-
-      // ==============================
-      // REWARDS STORE TOGGLE
-      // ==============================
-      if (isRewardsStoreComingSoon)
-        Container(
-          padding: const EdgeInsets.all(32),
-          decoration: BoxDecoration(
-            color: const Color(0xFF2A125A),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: Colors.white24,
-              width: 1.5,
-            ),
-          ),
-          child: Column(
-            children: [
-              const Icon(
-                Icons.card_giftcard,
-                color: Colors.amber,
-                size: 72,
-              ),
-              const SizedBox(height: 20),
-
-              Text(
-                "Rewards Store",
-                style: GoogleFonts.poppins(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-
-              const SizedBox(height: 8),
-
-              Text(
-                "Coming Soon",
-                style: GoogleFonts.poppins(
-                  color: Colors.amber,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              Text(
-                "Exciting rewards are being prepared.\n"
-                "Redeem your points very soon!",
-                textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(
-                  color: Colors.white70,
-                  fontSize: 14.5,
-                  height: 1.4,
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              ElevatedButton(
-                onPressed: () =>
-                    showComingSoonDialog("Rewards Store"),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.amber,
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 40,
-                    vertical: 16,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30),
-                  ),
-                ),
-                child: const Text(
-                  "Notify Me",
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        )
-
-      // ==============================
-      // REAL REWARDS STORE
-      // ==============================
-      else
-        Column(
-          children: [
-            if (rewards.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(25),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF2A125A),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Center(
-                  child: Text(
-                    "No rewards available",
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-              )
-            else
-              ...getSuggestedRewards().map((reward) {
-                final int rewardId =
-                    (reward['id'] as num).toInt();
-
-                final int pointsRequired =
-                    (reward['points_required'] as num).toInt();
-
-                final bool canRedeem =
-                    totalPoints >= pointsRequired;
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2A125A),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: Colors.white24,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(15),
-                        child: Container(
-                          width: 55,
-                          height: 55,
-                          color: Colors.amber.withOpacity(0.15),
-                          child: _buildRewardImage(reward),
-                        ),
-                      ),
-
-                      const SizedBox(width: 14),
-
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              reward['title']?.toString() ??
-                                  'Reward',
-                              style: GoogleFonts.poppins(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-
-                            const SizedBox(height: 4),
-
-                            Text(
-                              reward['description']
-                                      ?.toString() ??
-                                  '',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.poppins(
-                                color: Colors.white70,
-                                fontSize: 12,
-                              ),
-                            ),
-
-                            const SizedBox(height: 5),
-
-                            Text(
-                              '$pointsRequired points',
-                              style: GoogleFonts.poppins(
-                                color: Colors.amber,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(width: 8),
-
-                      ElevatedButton(
-                        onPressed: canRedeem
-                            ? () => redeemReward(rewardId)
-                            : null,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.amber,
-                          foregroundColor: Colors.black,
-                          disabledBackgroundColor:
-                              Colors.white12,
-                          disabledForegroundColor:
-                              Colors.white38,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: Text(
-                          canRedeem ? 'Redeem' : 'Locked',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }),
-          ],
-        ),
-    ],
-  ),
-),
 
               const SizedBox(height: 40),
 
@@ -2332,6 +2100,59 @@ Widget _activityTile({
       ),
     ),
   );
+}
+
+class _HomePopupGifDialog extends StatelessWidget {
+  const _HomePopupGifDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          color: Colors.black,
+          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 650),
+          child: Stack(
+            alignment: Alignment.topRight,
+            children: [
+              GestureDetector(
+                onTap: () async {
+                  final uri = Uri.parse(
+                    'https://bingoplus.com/gc/bus?palcode=1976577944109010944',
+                  );
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                },
+                child: Image.asset(
+                  'assets/pop.gif',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const SizedBox(
+                    height: 300,
+                    child: Center(
+                      child: Text(
+                        'Unable to load promotion.',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ),
+                  ),
+                ),
+                ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close, color: Colors.white),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.black54,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class TapAdVideoPage extends StatefulWidget {
@@ -2382,11 +2203,11 @@ class _TapAdVideoPageState extends State<TapAdVideoPage>
     // Convert /uploads/... into the EC2 URL.
     if (resolvedVideoUrl.startsWith('/')) {
       resolvedVideoUrl =
-          'http://54.255.150.15$resolvedVideoUrl';
+          'https://54.255.150.15$resolvedVideoUrl';
     } else if (!resolvedVideoUrl.startsWith('http://') &&
         !resolvedVideoUrl.startsWith('https://')) {
       resolvedVideoUrl =
-          'http://54.255.150.15/uploads/$resolvedVideoUrl';
+          'https://54.255.150.15/uploads/$resolvedVideoUrl';
     }
 
     debugPrint(
@@ -2472,7 +2293,7 @@ class _TapAdVideoPageState extends State<TapAdVideoPage>
     try {
       final response = await http.post(
         Uri.parse(
-          'http://54.255.150.15/mobile-api/watch-video',
+          'https://54.255.150.15/mobile-api/watch-video',
         ),
         headers: {
           'Authorization': 'Bearer ${widget.token}',

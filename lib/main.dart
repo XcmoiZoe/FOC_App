@@ -1,8 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
+
 import 'screens/splash_screen.dart';
 import 'theme.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Google Mobile Ads supports Android and iOS, not web.
+  if (!kIsWeb) {
+    await MobileAds.instance.initialize();
+  }
+
   runApp(const MyApp());
 }
 

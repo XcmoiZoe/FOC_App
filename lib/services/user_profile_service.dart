@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class UserProfileService {
-  static const String profileUrl = 'http://54.255.150.15/mobile-api/profile';
+  static const String profileUrl = 'https://54.255.150.15/mobile-api/profile';
 
   static Future<bool> fetchAndSaveProfile({
     required String memberCode,

@@ -2,7 +2,7 @@ name: yes_free_wifi
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 1.0.2+11
+version: 1.0.9+22
 
 environment:
   sdk: ^3.11.4
@@ -25,6 +25,7 @@ dependencies:
   share_plus: ^13.2.0
   flutter_svg: ^2.2.0
   video_player: ^2.10.0
+  google_mobile_ads: ^9.1.0
 
 dev_dependencies:
   flutter_test:
@@ -42,6 +43,8 @@ flutter:
     - assets/robot.png
     - assets/logo1.png
     - assets/footer.svg
+    - assets/pop.gif
+    - assets/ads-section.png
 
 flutter_launcher_icons:
   android: true

@@ -152,7 +152,7 @@ class _SignupPageState extends State<SignupPage> {
       // ========================================================
 
       final uri = Uri.parse(
-        'http://54.255.150.15/mobile-api/signup',
+        'https://54.255.150.15/mobile-api/signup',
       );
 
       http.Response res;

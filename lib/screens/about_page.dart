@@ -22,7 +22,7 @@ class _AboutPageState extends State<AboutPage> {
   Set<Marker> markers = {};
 
   final String apiUrl =
-      "http://54.255.150.15/mobile-api/location";
+      "https://54.255.150.15/mobile-api/location";
 
   @override
   void initState() {

@@ -42,7 +42,7 @@ class _ProfilePageState extends State<ProfilePage> {
       }
 
       final response = await http.post(
-        Uri.parse('http://54.255.150.15/mobile-api/profile'),
+        Uri.parse('https://54.255.150.15/mobile-api/profile'),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
