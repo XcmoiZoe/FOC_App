@@ -225,7 +225,7 @@ class _RedeemPageState extends State<RedeemPage> {
               content: Text(
                 data['message'] ?? 'Reward redeemed successfully',
               ),
-              backgroundColor: Colors.green,
+              backgroundColor: AppColors.gain,
             ),
           );
         }
@@ -243,7 +243,7 @@ class _RedeemPageState extends State<RedeemPage> {
               content: Text(
                 data['message'] ?? 'Failed to redeem reward',
               ),
-              backgroundColor: Colors.red,
+              backgroundColor: AppColors.loss,
             ),
           );
         }
@@ -252,8 +252,8 @@ class _RedeemPageState extends State<RedeemPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Redeem failed: $e'),
-            backgroundColor: Colors.red,
+            content: const Text('Redeem failed. Please check your connection and try again.'),
+            backgroundColor: AppColors.loss,
           ),
         );
       }
@@ -269,201 +269,285 @@ class _RedeemPageState extends State<RedeemPage> {
     return prefs.getString('token');
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          'Redeem Rewards',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+
+  static String _fmt(double v) => v.toStringAsFixed(v % 1 == 0 ? 0 : 2);
+
+  Future<void> _confirmRedeem(Reward reward) async {
+    final remaining = remainingPoints - reward.pointsRequired;
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
       ),
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: FutureBuilder<RewardResponse>(
-        future: rewardsFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
-
-          if (snapshot.hasError) {
-            return Center(
-              child: Text('Error: ${snapshot.error}'),
-            );
-          }
-
-          final displayPoints = remainingPoints;
-
-          return RefreshIndicator(
-            onRefresh: () async {
-              await fetchProfilePoints();
-
-              setState(() {
-                rewardsFuture = fetchRewards();
-              });
-
-              await rewardsFuture;
-              filterRewards();
-            },
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      16,
-                      16,
-                      16,
-                      12,
-                    ),
-                    child: TextField(
-                      controller: searchController,
-                      style: GoogleFonts.poppins(
-                        color: Colors.black87,
-                      ),
-                      cursorColor: AppTheme.primaryPurple,
-                      decoration: InputDecoration(
-                        hintText: 'Search rewards...',
-                        prefixIcon: const Icon(Icons.search),
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding:
-                            const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                      ),
-                    ),
-                  ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.md, AppSpacing.xl, AppSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(color: AppColors.outline, borderRadius: BorderRadius.circular(2)),
                 ),
-
-                SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: 48,
-                    child: ListView.builder(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 16),
-                      scrollDirection: Axis.horizontal,
-                      itemCount: categories.length,
-                      itemBuilder: (_, index) {
-                        final category = categories[index];
-
-                        return Padding(
-                          padding:
-                              const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(category),
-                            selected:
-                                selectedCategory == category,
-                            onSelected: (_) {
-                              setState(() {
-                                selectedCategory = category;
-                              });
-                              filterRewards();
-                            },
-                          ),
-                        );
-                      },
-                    ),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    child: SizedBox(width: 64, height: 64, child: _RewardImage(url: reward.imageUrl)),
                   ),
-                ),
-
-                SliverToBoxAdapter(
-                  child: Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.fromLTRB(
-                      16,
-                      12,
-                      16,
-                      16,
-                    ),
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [
-                          AppTheme.primaryPurple,
-                          AppTheme.accentAmber,
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
+                  const SizedBox(width: AppSpacing.lg),
+                  Expanded(
                     child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'You have',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${displayPoints.toStringAsFixed(displayPoints % 1 == 0 ? 0 : 2)} Points',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        Text('Redeem this reward?',
+                            style: GoogleFonts.poppins(color: AppColors.textMuted, fontSize: 12)),
+                        Text(reward.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w700)),
                       ],
                     ),
                   ),
-                ),
-
-                if (filteredRewards.isEmpty)
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(
-                      child: Text('No rewards available'),
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16),
-                    sliver: SliverGrid(
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        childAspectRatio: 0.72,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              _SummaryRow('Your balance', '${_fmt(remainingPoints)} pts'),
+              _SummaryRow('Cost', '−${_fmt(reward.pointsRequired)} pts', color: AppColors.loss),
+              const Divider(color: AppColors.outline, height: AppSpacing.xl),
+              _SummaryRow('After redeem', '${_fmt(remaining)} pts', bold: true),
+              const SizedBox(height: AppSpacing.xl),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: AppColors.outline),
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
                       ),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final reward = filteredRewards[index];
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
+                      ),
+                      child: const Text('Confirm'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok == true) await redeemReward(reward);
+  }
 
-                          return RewardCard(
-                            reward: reward,
-                            currentPoints: displayPoints,
-                            onRedeem: () => redeemReward(reward),
-                          );
-                        },
-                        childCount: filteredRewards.length,
+  Future<void> _refresh() async {
+    await fetchProfilePoints();
+    setState(() => rewardsFuture = fetchRewards());
+    await rewardsFuture;
+    filterRewards();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: FutureBuilder<RewardResponse>(
+          future: rewardsFuture,
+          builder: (context, snapshot) {
+            final loading = snapshot.connectionState == ConnectionState.waiting;
+
+            return RefreshIndicator(
+              color: AppColors.amber,
+              onRefresh: _refresh,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  // Title + balance
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('Rewards', style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: AppSpacing.lg),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md + 2),
+                            decoration: BoxDecoration(
+                              gradient: AppColors.heroGradient,
+                              borderRadius: BorderRadius.circular(AppRadius.md + 4),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.stars_rounded, color: AppColors.amber, size: 30),
+                                const SizedBox(width: AppSpacing.md),
+                                Text('Your balance',
+                                    style: GoogleFonts.poppins(color: AppColors.textSecondary, fontSize: 13)),
+                                const Spacer(),
+                                Text('${_fmt(remainingPoints)} pts',
+                                    style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.w700)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                          TextField(
+                            controller: searchController,
+                            style: GoogleFonts.poppins(color: Colors.white),
+                            cursorColor: AppColors.amber,
+                            decoration: InputDecoration(
+                              hintText: 'Search rewards',
+                              hintStyle: GoogleFonts.poppins(color: AppColors.textMuted),
+                              prefixIcon: const Icon(Icons.search_rounded, color: AppColors.textMuted),
+                              suffixIcon: searchText.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      icon: const Icon(Icons.close_rounded, color: AppColors.textMuted),
+                                      onPressed: searchController.clear,
+                                    ),
+                              filled: true,
+                              fillColor: AppColors.surface,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(AppRadius.pill),
+                                borderSide: BorderSide.none,
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 14),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
 
-                const SliverToBoxAdapter(
-                  child: SizedBox(height: 20),
-                ),
-              ],
-            ),
-          );
-        },
+                  // Categories
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: 56,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
+                        scrollDirection: Axis.horizontal,
+                        itemCount: categories.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
+                        itemBuilder: (_, index) {
+                          final category = categories[index];
+                          final selected = selectedCategory == category;
+                          return ChoiceChip(
+                            label: Text(category),
+                            selected: selected,
+                            showCheckmark: false,
+                            labelStyle: GoogleFonts.poppins(
+                              fontSize: 13,
+                              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                              color: selected ? Colors.black : AppColors.textSecondary,
+                            ),
+                            selectedColor: AppColors.amber,
+                            backgroundColor: AppColors.surface,
+                            side: BorderSide.none,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
+                            onSelected: (_) {
+                              setState(() => selectedCategory = category);
+                              filterRewards();
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+
+                  const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.lg)),
+
+                  if (loading)
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                      sliver: SliverGrid(
+                        gridDelegate: _gridDelegate,
+                        delegate: SliverChildBuilderDelegate(
+                          (_, __) => Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(AppRadius.md + 2),
+                            ),
+                          ),
+                          childCount: 4,
+                        ),
+                      ),
+                    )
+                  else if (snapshot.hasError)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _EmptyState(
+                        icon: Icons.wifi_off_rounded,
+                        title: "Couldn't load rewards",
+                        message: 'Check your connection and try again.',
+                        actionLabel: 'Retry',
+                        onAction: _refresh,
+                      ),
+                    )
+                  else if (filteredRewards.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _EmptyState(
+                        icon: Icons.card_giftcard_rounded,
+                        title: searchText.isEmpty ? 'No rewards yet' : 'No matches',
+                        message: searchText.isEmpty
+                            ? 'New rewards are added often. Check back soon.'
+                            : 'Try a different search or category.',
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                      sliver: SliverGrid(
+                        gridDelegate: _gridDelegate,
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            final reward = filteredRewards[index];
+                            return RewardCard(
+                              reward: reward,
+                              currentPoints: remainingPoints,
+                              busy: isRedeeming,
+                              onRedeem: () => _confirmRedeem(reward),
+                            );
+                          },
+                          childCount: filteredRewards.length,
+                        ),
+                      ),
+                    ),
+
+                  const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
+
+  static const _gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: 2,
+    childAspectRatio: 0.68,
+    crossAxisSpacing: AppSpacing.md,
+    mainAxisSpacing: AppSpacing.md,
+  );
 }
 
 class RewardResponse {
@@ -517,113 +601,201 @@ class Reward {
   }
 }
 
+class _SummaryRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? color;
+  final bool bold;
+  const _SummaryRow(this.label, this.value, {this.color, this.bold = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Text(label, style: GoogleFonts.poppins(color: AppColors.textSecondary, fontSize: 14)),
+          const Spacer(),
+          Text(value,
+              style: GoogleFonts.poppins(
+                fontSize: bold ? 16 : 14,
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+                color: color ?? AppColors.textPrimary,
+              )),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  const _EmptyState({required this.icon, required this.title, required this.message, this.actionLabel, this.onAction});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.xxl),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 48, color: AppColors.textMuted),
+          const SizedBox(height: AppSpacing.md),
+          Text(title, style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600)),
+          const SizedBox(height: AppSpacing.xs),
+          Text(message,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(color: AppColors.textMuted, fontSize: 13)),
+          if (actionLabel != null) ...[
+            const SizedBox(height: AppSpacing.lg),
+            ElevatedButton(
+              onPressed: onAction,
+              style: ElevatedButton.styleFrom(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
+              ),
+              child: Text(actionLabel!),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RewardImage extends StatelessWidget {
+  final String url;
+  const _RewardImage({required this.url});
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = Container(
+      color: AppColors.surfaceHigh,
+      child: const Center(child: Icon(Icons.card_giftcard_rounded, size: 36, color: AppColors.textMuted)),
+    );
+    if (url.isEmpty) return placeholder;
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => placeholder,
+      loadingBuilder: (_, child, progress) => progress == null ? child : placeholder,
+    );
+  }
+}
+
 class RewardCard extends StatelessWidget {
   final Reward reward;
   final double currentPoints;
   final VoidCallback onRedeem;
+  final bool busy;
 
   const RewardCard({
     super.key,
     required this.reward,
     required this.currentPoints,
     required this.onRedeem,
+    this.busy = false,
   });
 
-  bool get isComingSoon =>
-      reward.stock <= 0 || reward.stock == 9999;
+  bool get isComingSoon => reward.stock <= 0 || reward.stock == 9999;
 
   @override
   Widget build(BuildContext context) {
-    final canRedeem =
-        currentPoints >= reward.pointsRequired && !isComingSoon;
+    final affordable = currentPoints >= reward.pointsRequired;
+    final canRedeem = affordable && !isComingSoon && !busy;
+    final cost = reward.pointsRequired.toStringAsFixed(reward.pointsRequired % 1 == 0 ? 0 : 2);
+    final lowStock = !isComingSoon && reward.stock <= 5;
 
-    return Card(
-      elevation: 4,
-      shadowColor: Colors.black26,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+    String buttonLabel;
+    if (isComingSoon) {
+      buttonLabel = 'Coming soon';
+    } else if (!affordable) {
+      final need = reward.pointsRequired - currentPoints;
+      buttonLabel = 'Need ${need.toStringAsFixed(need % 1 == 0 ? 0 : 2)} more';
+    } else {
+      buttonLabel = 'Redeem';
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md + 2),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: reward.imageUrl.isNotEmpty
-                      ? Image.network(
-                          reward.imageUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) =>
-                              Container(
-                            color: Colors.grey.shade200,
-                            child: const Icon(
-                              Icons.image_not_supported,
-                            ),
-                          ),
-                        )
-                      : Container(
-                          color: Colors.grey.shade200,
-                          child: const Icon(
-                            Icons.card_giftcard,
-                            size: 36,
-                          ),
-                        ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              reward.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-                color: Colors.black87,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '⭐ ${reward.pointsRequired.toStringAsFixed(reward.pointsRequired % 1 == 0 ? 0 : 2)} pts',
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Stock: ${reward.stock}',
-              style: GoogleFonts.poppins(
-                color: Colors.black54,
-                fontSize: 12,
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: canRedeem
-                      ? AppTheme.accentAmber
-                      : Colors.grey.shade400,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _RewardImage(url: reward.imageUrl),
+                if (lowStock || isComingSoon)
+                  Positioned(
+                    top: AppSpacing.sm,
+                    left: AppSpacing.sm,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: isComingSoon ? Colors.black54 : AppColors.loss,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        isComingSoon ? 'Soon' : 'Only ${reward.stock} left',
+                        style: GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.w600, color: Colors.white),
+                      ),
+                    ),
                   ),
-                  elevation: canRedeem ? 3 : 0,
-                ),
-                onPressed: canRedeem ? onRedeem : null,
-                child: Text(
-                  isComingSoon ? 'Coming Soon' : 'Redeem',
-                ),
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.md - 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  reward.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13, height: 1.3),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  children: [
+                    const Icon(Icons.stars_rounded, color: AppColors.amber, size: 16),
+                    const SizedBox(width: 4),
+                    Text('$cost pts',
+                        style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.amberSoft)),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SizedBox(
+                  width: double.infinity,
+                  height: 36,
+                  child: ElevatedButton(
+                    onPressed: canRedeem ? onRedeem : null,
+                    style: ElevatedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      disabledBackgroundColor: AppColors.surfaceHigh,
+                      disabledForegroundColor: AppColors.textMuted,
+                      textStyle: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
+                    ),
+                    child: busy && affordable && !isComingSoon
+                        ? const SizedBox(
+                            width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+                        : Text(buttonLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

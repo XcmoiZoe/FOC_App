@@ -1,12 +1,16 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:google_fonts/google_fonts.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme.dart';
+import '../widgets/home/points_card.dart';
 import '../screens/login_page.dart';
+import '../screens/about_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -21,16 +25,30 @@ class _ProfilePageState extends State<ProfilePage> {
   String email = '';
   String phone = '';
   String address = '';
-  int totalPoints = 0;
+  double totalPoints = 0;
+  String appVersion = '';
   bool isLoading = true;
+  bool hasError = false;
 
   @override
   void initState() {
     super.initState();
     loadProfile();
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) setState(() => appVersion = '${info.version} (${info.buildNumber})');
+    }).catchError((_) {});
   }
 
+  static double _toDouble(dynamic v) {
+    if (v is num) return v.toDouble();
+    return double.tryParse(v?.toString() ?? '') ?? 0;
+  }
+
+  static String _str(dynamic v, [String fallback = '']) =>
+      (v == null || v.toString().isEmpty) ? fallback : v.toString();
+
   Future<void> loadProfile() async {
+    if (mounted) setState(() => hasError = false);
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token');
@@ -51,27 +69,31 @@ class _ProfilePageState extends State<ProfilePage> {
 
       final data = jsonDecode(response.body);
 
-      if (data['success'] == true) {
+      if (!mounted) return;
+      if (data['success'] == true && data['user'] is Map) {
         final user = data['user'];
-
-        if (!mounted) return;
         setState(() {
-          name = user['name'] ?? 'User';
-          memberCode = user['member_code'] ?? '';
-          email = user['email'] ?? '';
-          phone = user['phone'] ?? '';
-          address = user['address'] ?? '';
-          totalPoints = (user['total_points'] ?? 0).toInt();
+          name = _str(user['name'], 'User');
+          memberCode = _str(user['member_code']);
+          email = _str(user['email']);
+          phone = _str(user['phone']);
+          address = _str(user['address']);
+          totalPoints = _toDouble(user['total_points']);
           isLoading = false;
         });
       } else {
-        if (!mounted) return;
-        setState(() => isLoading = false);
+        setState(() {
+          isLoading = false;
+          hasError = true;
+        });
       }
     } catch (e) {
       debugPrint('PROFILE ERROR: $e');
       if (!mounted) return;
-      setState(() => isLoading = false);
+      setState(() {
+        isLoading = false;
+        hasError = true;
+      });
     }
   }
 
@@ -88,342 +110,226 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _confirmLogout() async {
-    final shouldLogout = await showDialog<bool>(
+    final shouldLogout = await showModalBottomSheet<bool>(
       context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          title: Text(
-            'Logout',
-            style: GoogleFonts.poppins(fontWeight: FontWeight.w700,color: Colors.purple),
-          ),
-          content: Text(
-            'Are you sure you want to logout?',
-            style: GoogleFonts.poppins(color: Colors.purple),
-          ),
-          actionsPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 8,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(
-                'Cancel',
-                style: GoogleFonts.poppins(color: Colors.grey.shade700),
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.md, AppSpacing.xl, AppSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: AppColors.outline, borderRadius: BorderRadius.circular(2)),
               ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+              const SizedBox(height: AppSpacing.xl),
+              const Icon(Icons.logout_rounded, color: AppColors.loss, size: 36),
+              const SizedBox(height: AppSpacing.md),
+              Text('Log out?', style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: AppSpacing.xs),
+              Text('You can log back in any time with your account.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(color: AppColors.textSecondary, fontSize: 13)),
+              const SizedBox(height: AppSpacing.xl),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: AppColors.outline),
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.loss,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
+                      ),
+                      child: const Text('Log out'),
+                    ),
+                  ),
+                ],
               ),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(
-                'Logout',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        );
-      },
+            ],
+          ),
+        ),
+      ),
     );
 
-    if (shouldLogout == true) {
-      await logout();
-    }
+    if (shouldLogout == true) await logout();
+  }
+
+  void _copyMemberCode() {
+    if (memberCode.isEmpty) return;
+    Clipboard.setData(ClipboardData(text: memberCode));
+    HapticFeedback.lightImpact();
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Member code copied')));
+  }
+
+  String get _initials {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return (parts.first[0] + parts.last[0]).toUpperCase();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7FB),
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: AppTheme.primaryPurple,
-        foregroundColor: Colors.white,
-        title: Text(
-          'Profile',
-          style: GoogleFonts.poppins(fontWeight: FontWeight.w700),
-        ),
-      ),
-      body: isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeader(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-                    child: Text(
-                      'Personal Information',
-                      style: GoogleFonts.poppins(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Column(
-                      children: [
-                        ProfileInfo(
-                          icon: Icons.person_outline,
-                          title: 'Full Name',
-                          value: name,
-                        ),
-                        ProfileInfo(
-                          icon: Icons.email_outlined,
-                          title: 'Email',
-                          value: email,
-                        ),
-                        ProfileInfo(
-                          icon: Icons.phone_outlined,
-                          title: 'Phone',
-                          value: phone,
-                        ),
-                        ProfileInfo(
-                          icon: Icons.location_on_outlined,
-                          title: 'Address',
-                          value: address,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
-                    child: Text(
-                      'Quick Actions',
-                      style: GoogleFonts.poppins(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: GridView.count(
-                      crossAxisCount: 2,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 1.7,
-                      children: [
-                        ProfileActionTile(
-                          title: 'History',
-                          icon: Icons.history,
-                          isDisabled: true,
-                        ),
-                        ProfileActionTile(
-                          title: 'Settings',
-                          icon: Icons.settings,
-                          isDisabled: true,
-                        ),
-                        ProfileActionTile(
-                          title: 'Help',
-                          icon: Icons.help_outline,
-                          isDisabled: true,
-                        ),
-                        ProfileActionTile(
-                          title: 'Logout',
-                          icon: Icons.logout,
-                          isDanger: true,
-                          onTap: _confirmLogout,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Card(
-                      elevation: 3,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(22),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Points Status',
-                              style: GoogleFonts.poppins(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.black87,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(18),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    AppTheme.primaryPurple,
-                                    AppTheme.primaryPurple.withOpacity(.85),
-                                    const Color(0xFFFFB300),
-                                  ],
-                                ),
-                                borderRadius: BorderRadius.circular(22),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.stars_rounded,
-                                    color: Colors.amber,
-                                    size: 44,
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Your current points',
-                                        style: GoogleFonts.poppins(
-                                          color: Colors.white70,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      Text(
-                                        totalPoints.toString(),
-                                        style: GoogleFonts.poppins(
-                                          color: Colors.white,
-                                          fontSize: 34,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Keep collecting points and wait for the exciting prize.',
-                              style: GoogleFonts.poppins(
-                                fontSize: 12.5,
-                                color: Colors.black54,
-                              ),
-                            ),
-                          ],
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : RefreshIndicator(
+                color: AppColors.amber,
+                onRefresh: loadProfile,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.xxl),
+                  children: [
+                    Text('Profile', style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: AppSpacing.lg),
+                    if (hasError) ...[
+                      _ErrorBanner(onRetry: () {
+                        setState(() => isLoading = true);
+                        loadProfile();
+                      }),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+                    _buildHeader(),
+                    const SizedBox(height: AppSpacing.xl),
+                    _sectionLabel('Personal information'),
+                    _Group(children: [
+                      _InfoRow(icon: Icons.person_outline_rounded, title: 'Full name', value: name),
+                      _InfoRow(icon: Icons.email_outlined, title: 'Email', value: email),
+                      _InfoRow(icon: Icons.phone_outlined, title: 'Phone', value: phone),
+                      _InfoRow(icon: Icons.location_on_outlined, title: 'Address', value: address),
+                    ]),
+                    const SizedBox(height: AppSpacing.xl),
+                    _sectionLabel('More'),
+                    _Group(children: [
+                      _MenuRow(
+                        icon: Icons.wifi_rounded,
+                        title: 'About & WiFi hotspots',
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const AboutPage()),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
+                      _MenuRow(
+                        icon: Icons.info_outline_rounded,
+                        title: 'App version',
+                        trailingText: appVersion.isEmpty ? '—' : appVersion,
+                      ),
+                    ]),
+                    const SizedBox(height: AppSpacing.xl),
+                    _Group(children: [
+                      _MenuRow(
+                        icon: Icons.logout_rounded,
+                        title: 'Log out',
+                        danger: true,
+                        onTap: _confirmLogout,
+                      ),
+                    ]),
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 
+  Widget _sectionLabel(String text) => Padding(
+        padding: const EdgeInsets.only(left: AppSpacing.xs, bottom: AppSpacing.sm),
+        child: Text(text.toUpperCase(),
+            style: GoogleFonts.poppins(
+                color: AppColors.textMuted, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1.1)),
+      );
+
   Widget _buildHeader() {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.only(top: 28, left: 16, right: 16, bottom: 24),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF4A148C),
-            Color(0xFF6A1B9A),
-            Color(0xFFFFB300),
-          ],
-        ),
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(34),
-          bottomRight: Radius.circular(34),
-        ),
+      padding: const EdgeInsets.all(AppSpacing.xl - 4),
+      decoration: BoxDecoration(
+        gradient: AppColors.heroGradient,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white.withOpacity(.35),
-                width: 2,
+          Row(
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.amber,
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.4), width: 3),
+                ),
+                child: Text(_initials,
+                    style: GoogleFonts.poppins(color: AppColors.deep, fontSize: 22, fontWeight: FontWeight.w700)),
               ),
-            ),
-            child: const CircleAvatar(
-              radius: 48,
-              backgroundColor: Colors.white,
-              child: Icon(
-                Icons.person,
-                size: 56,
-                color: AppTheme.primaryPurple,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            name,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            memberCode.isEmpty ? '-' : memberCode,
-            style: GoogleFonts.poppins(
-              color: Colors.white70,
-              fontSize: 13,
-            ),
-          ),
-          const SizedBox(height: 18),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(.16),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Colors.white.withOpacity(.15)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.stars_rounded, color: Colors.amber, size: 40),
-                const SizedBox(width: 14),
-                Column(
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Available Points',
-                      style: GoogleFonts.poppins(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
-                    ),
-                    Text(
-                      totalPoints.toString(),
-                      style: GoogleFonts.poppins(
-                        color: Colors.white,
-                        fontSize: 30,
-                        fontWeight: FontWeight.bold,
+                    Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    InkWell(
+                      onTap: _copyMemberCode,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(memberCode.isEmpty ? 'No member code' : memberCode,
+                              style: GoogleFonts.poppins(color: AppColors.textSecondary, fontSize: 13)),
+                          if (memberCode.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            const Icon(Icons.copy_rounded, size: 14, color: AppColors.textSecondary),
+                          ],
+                        ],
                       ),
                     ),
                   ],
                 ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.stars_rounded, color: AppColors.amber, size: 28),
+                const SizedBox(width: AppSpacing.md),
+                Text('Available points',
+                    style: GoogleFonts.poppins(color: AppColors.textSecondary, fontSize: 13)),
+                const Spacer(),
+                Text(PointsCard.format(totalPoints),
+                    style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.w700)),
               ],
             ),
           ),
@@ -433,100 +339,123 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
-class ProfileInfo extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String value;
-
-  const ProfileInfo({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.value,
-  });
+class _Group extends StatelessWidget {
+  final List<Widget> children;
+  const _Group({required this.children});
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md + 4),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const Divider(height: 1, indent: 56, color: AppColors.outline),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String value;
+  const _InfoRow({required this.icon, required this.title, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+      child: Row(
+        children: [
+          Icon(icon, color: AppColors.amberSoft, size: 22),
+          const SizedBox(width: AppSpacing.lg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: GoogleFonts.poppins(color: AppColors.textMuted, fontSize: 12)),
+                Text(value.isEmpty ? 'Not set' : value,
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      color: value.isEmpty ? AppColors.textMuted : AppColors.textPrimary,
+                    )),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? trailingText;
+  final bool danger;
+  final VoidCallback? onTap;
+  const _MenuRow({required this.icon, required this.title, this.trailingText, this.danger = false, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = danger ? AppColors.loss : AppColors.textPrimary;
+    return InkWell(
+      onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(icon, color: AppTheme.primaryPurple),
-          title: Text(
-            title,
-            style: GoogleFonts.poppins(
-              color: Colors.black87,
-              fontWeight: FontWeight.w600,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md + 2),
+        child: Row(
+          children: [
+            Icon(icon, color: danger ? AppColors.loss : AppColors.amberSoft, size: 22),
+            const SizedBox(width: AppSpacing.lg),
+            Expanded(
+              child: Text(title,
+                  style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500, color: color)),
             ),
-          ),
-          subtitle: Text(
-            value.isEmpty ? '-' : value,
-            style: GoogleFonts.poppins(
-              color: Colors.black54,
-            ),
-          ),
+            if (trailingText != null)
+              Text(trailingText!, style: GoogleFonts.poppins(color: AppColors.textMuted, fontSize: 13))
+            else if (onTap != null && !danger)
+              const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+          ],
         ),
       ),
     );
   }
 }
 
-class ProfileActionTile extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final bool isDanger;
-  final bool isDisabled;
-  final VoidCallback? onTap;
-
-  const ProfileActionTile({
-    super.key,
-    required this.title,
-    required this.icon,
-    this.onTap,
-    this.isDanger = false,
-    this.isDisabled = false,
-  });
+class _ErrorBanner extends StatelessWidget {
+  final VoidCallback onRetry;
+  const _ErrorBanner({required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
-    final color = isDanger
-        ? Colors.red
-        : isDisabled
-            ? Colors.grey
-            : AppTheme.primaryPurple;
-
-    return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: isDisabled ? null : onTap,
-        child: Opacity(
-          opacity: isDisabled ? 0.6 : 1,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: color, size: 28),
-                const SizedBox(height: 8),
-                Text(
-                  isDisabled ? '$title coming soon' : title,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: color,
-                  ),
-                ),
-              ],
-            ),
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.loss.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: AppColors.loss.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.wifi_off_rounded, color: AppColors.loss),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text("Couldn't refresh your profile.",
+                style: GoogleFonts.poppins(fontSize: 13)),
           ),
-        ),
+          TextButton(
+            onPressed: onRetry,
+            child: Text('Retry', style: GoogleFonts.poppins(color: AppColors.amber, fontWeight: FontWeight.w600)),
+          ),
+        ],
       ),
     );
   }

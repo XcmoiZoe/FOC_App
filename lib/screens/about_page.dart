@@ -4,6 +4,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:google_fonts/google_fonts.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../theme.dart';
 
 class AboutPage extends StatefulWidget {
@@ -14,12 +15,12 @@ class AboutPage extends StatefulWidget {
 }
 
 class _AboutPageState extends State<AboutPage> {
-  static const Color primaryPurple = Color(0xFF6A1B9A);
-  static const Color accentOrange = Color(0xFFFF8F00);
 
   GoogleMapController? mapController;
 
   Set<Marker> markers = {};
+  bool isLoadingLocations = true;
+  String appVersion = '';
 
   final String apiUrl =
       "https://54.255.150.15/mobile-api/location";
@@ -28,6 +29,9 @@ class _AboutPageState extends State<AboutPage> {
   void initState() {
     super.initState();
     loadLocations();
+    PackageInfo.fromPlatform().then((i) {
+      if (mounted) setState(() => appVersion = i.version);
+    }).catchError((_) {});
   }
 
   Future<void> loadLocations() async {
@@ -48,6 +52,7 @@ class _AboutPageState extends State<AboutPage> {
         debugPrint(
           "Location API failed with status ${response.statusCode}",
         );
+        if (mounted) setState(() => isLoadingLocations = false);
         return;
       }
 
@@ -57,6 +62,7 @@ class _AboutPageState extends State<AboutPage> {
         debugPrint(
           "Location API returned success=false: ${data["message"]}",
         );
+        if (mounted) setState(() => isLoadingLocations = false);
         return;
       }
 
@@ -64,6 +70,7 @@ class _AboutPageState extends State<AboutPage> {
 
       if (locations is! List) {
         debugPrint("Invalid locations response");
+        if (mounted) setState(() => isLoadingLocations = false);
         return;
       }
 
@@ -142,6 +149,7 @@ class _AboutPageState extends State<AboutPage> {
       if (mounted) {
         setState(() {
           markers = newMarkers;
+          isLoadingLocations = false;
         });
       }
 
@@ -149,6 +157,7 @@ class _AboutPageState extends State<AboutPage> {
         "Loaded ${newMarkers.length} locations",
       );
     } catch (e, stackTrace) {
+      if (mounted) setState(() => isLoadingLocations = false);
       debugPrint(
         "LOAD LOCATIONS ERROR: $e",
       );
@@ -160,201 +169,206 @@ class _AboutPageState extends State<AboutPage> {
 
   @override
   Widget build(BuildContext context) {
+    final canPop = Navigator.of(context).canPop();
+    final list = markers.toList();
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          "About",
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-      backgroundColor:
-          Theme.of(context).scaffoldBackgroundColor,
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
+      backgroundColor: AppColors.background,
+      appBar: canPop
+          ? AppBar(
+              backgroundColor: AppColors.background,
+              title: Text('About', style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
+            )
+          : null,
+      body: SafeArea(
+        child: RefreshIndicator(
+          color: AppColors.amber,
+          onRefresh: loadLocations,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.xxl),
             children: [
+              if (!canPop) ...[
+                Text('About', style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.w700)),
+                const SizedBox(height: AppSpacing.lg),
+              ],
+
+              // Intro
               Container(
-                padding: const EdgeInsets.all(20),
-                child: Image.asset(
-                  'assets/logo1.png',
-                  width: 100,
-                  errorBuilder:
-                      (context, error, stackTrace) {
-                    return const Icon(
-                      Icons.image,
-                      size: 80,
-                    );
-                  },
-                ),
-              ),
-
-              const SizedBox(height: 25),
-
-              Text(
-                "Yes Free WiFi is a smart advertising platform "
-                "where users earn points by engaging with ads "
-                "and redeem them for exciting rewards.\n\n"
-                "Boost visibility. Earn rewards. Grow together.",
-                textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(),
-              ),
-
-              const SizedBox(height: 25),
-
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  "WiFi Ad Locations",
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              Container(
-                height: 250,
+                padding: const EdgeInsets.all(AppSpacing.xl - 4),
                 decoration: BoxDecoration(
-                  borderRadius:
-                      BorderRadius.circular(16),
+                  gradient: AppColors.heroGradient,
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
                 ),
-                child: ClipRRect(
-                  borderRadius:
-                      BorderRadius.circular(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Image.asset('assets/logo1.png', width: 96,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.wifi_rounded, size: 48)),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      'YES! Free WiFi is a smart advertising platform where you earn points '
+                      'by engaging with ads and redeem them for rewards.',
+                      style: GoogleFonts.poppins(fontSize: 14, height: 1.5),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: const [
+                        _Pill(Icons.visibility_rounded, 'Boost visibility'),
+                        _Pill(Icons.stars_rounded, 'Earn rewards'),
+                        _Pill(Icons.trending_up_rounded, 'Grow together'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: AppSpacing.xl),
+              Text('WiFi hotspots', style: GoogleFonts.poppins(fontSize: 17, fontWeight: FontWeight.w700)),
+              Text(
+                isLoadingLocations ? 'Loading locations…' : '${list.length} locations near you',
+                style: GoogleFonts.poppins(color: AppColors.textMuted, fontSize: 12),
+              ),
+              const SizedBox(height: AppSpacing.md),
+
+              // Map
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                child: SizedBox(
+                  height: 260,
                   child: kIsWeb
                       ? Container(
-                          color: Colors.grey.shade200,
-                          child: const Center(
-                            child: Icon(
-                              Icons.map,
-                              size: 64,
-                              color: Colors.black26,
-                            ),
-                          ),
+                          color: AppColors.surface,
+                          child: const Center(child: Icon(Icons.map_rounded, size: 64, color: AppColors.textMuted)),
                         )
                       : GoogleMap(
-                          initialCameraPosition:
-                              const CameraPosition(
-                            target:
-                                LatLng(14.5995, 120.9842),
-                            zoom: 12,
-                          ),
+                          initialCameraPosition: const CameraPosition(target: LatLng(14.5995, 120.9842), zoom: 12),
                           markers: markers,
                           myLocationEnabled: true,
                           myLocationButtonEnabled: true,
                           zoomControlsEnabled: false,
-                          onMapCreated:
-                              (controller) {
-                            mapController =
-                                controller;
-                          },
+                          onMapCreated: (controller) => mapController = controller,
                         ),
                 ),
               ),
+              const SizedBox(height: AppSpacing.lg),
 
-              const SizedBox(height: 20),
-
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  "Available Locations (${markers.length})",
-                  style: GoogleFonts.poppins(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+              // List
+              if (isLoadingLocations)
+                ...List.generate(3, (_) => const _SkeletonRow())
+              else if (list.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              markers.isEmpty
-                  ? Container(
-                      width: double.infinity,
-                      padding:
-                          const EdgeInsets.all(30),
-                      child: Column(
-                        children: [
-                          const Icon(
-                            Icons.location_off,
-                            size: 50,
-                            color: Colors.grey,
+                  child: Column(
+                    children: [
+                      const Icon(Icons.location_off_rounded, size: 40, color: AppColors.textMuted),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text('No hotspots found', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+                      Text('Pull down to try again.',
+                          style: GoogleFonts.poppins(color: AppColors.textMuted, fontSize: 12)),
+                    ],
+                  ),
+                )
+              else
+                ...list.map((marker) => Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Material(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          onTap: () => mapController?.animateCamera(
+                            CameraUpdate.newLatLngZoom(marker.position, 16),
                           ),
-                          const SizedBox(height: 10),
-                          Text(
-                            "No available locations",
-                            style:
-                                GoogleFonts.poppins(
-                              color: Colors.grey,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : SizedBox(
-                      height: 220,
-                      child: ListView.builder(
-                        itemCount: markers.length,
-                        itemBuilder:
-                            (context, index) {
-                          final marker =
-                              markers.elementAt(index);
-
-                          return Card(
-                            child: ListTile(
-                              leading: const Icon(
-                                Icons.location_on,
-                                color: Colors.red,
-                              ),
-                              title: Text(
-                                marker.infoWindow.title ??
-                                    "",
-                                style:
-                                    GoogleFonts.poppins(
-                                  color: Colors.black87,
-                                  fontWeight:
-                                      FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(
-                                marker.infoWindow.snippet ??
-                                    "",
-                                style:
-                                    GoogleFonts.poppins(
-                                  color: Colors.black54,
-                                ),
-                              ),
-                              onTap: () {
-                                mapController
-                                    ?.animateCamera(
-                                  CameraUpdate
-                                      .newLatLngZoom(
-                                    marker.position,
-                                    16,
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md + 2),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(AppSpacing.sm),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.amber.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(AppRadius.sm),
                                   ),
-                                );
-                              },
+                                  child: const Icon(Icons.wifi_rounded, color: AppColors.amber, size: 20),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(marker.infoWindow.title ?? '',
+                                          style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 14)),
+                                      if ((marker.infoWindow.snippet ?? '').isNotEmpty)
+                                        Text(marker.infoWindow.snippet!,
+                                            style: GoogleFonts.poppins(
+                                                color: AppColors.textSecondary, fontSize: 12, height: 1.4)),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(Icons.near_me_rounded, color: AppColors.textMuted, size: 18),
+                              ],
                             ),
-                          );
-                        },
+                          ),
+                        ),
                       ),
-                    ),
+                    )),
 
-              const SizedBox(height: 30),
-
-              const Text(
-                "Version 1.0.0",
-                style: TextStyle(
-                  color: Colors.grey,
+              const SizedBox(height: AppSpacing.xl),
+              Center(
+                child: Text(
+                  appVersion.isEmpty ? '' : 'Version $appVersion',
+                  style: GoogleFonts.poppins(color: AppColors.textMuted, fontSize: 12),
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _Pill(this.icon, this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 14, color: AppColors.amberSoft),
+        const SizedBox(width: 6),
+        Text(label, style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w500)),
+      ]),
+    );
+  }
+}
+
+class _SkeletonRow extends StatelessWidget {
+  const _SkeletonRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 64,
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
     );
   }

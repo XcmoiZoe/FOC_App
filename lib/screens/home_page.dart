@@ -14,6 +14,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import '../widgets/banner_ad_widget.dart';
+import '../widgets/home/points_card.dart';
+import '../widgets/home/task_tile.dart';
+import '../theme.dart';
 
 
 String formatActivityClaimDate(DateTime date) {
@@ -333,13 +336,6 @@ void dispose() {
   _confettiController.dispose();
   super.dispose();
 }
-
-  String _formatPoints(double value) {
-    if (value == value.roundToDouble()) {
-      return NumberFormat('#,##0').format(value);
-    }
-    return NumberFormat('#,##0.00').format(value);
-  }
 
   Map<String, dynamic>? getNextReward() {
     if (rewards.isEmpty) return null;
@@ -1831,7 +1827,7 @@ Future<void> watchVideo() async {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF200F46),
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
@@ -1883,86 +1879,62 @@ Future<void> watchVideo() async {
 
               const SizedBox(height: 15),
 
-              // Header Card
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16),
-                height: 220,
-                clipBehavior: Clip.none,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(25),
-                  gradient: const LinearGradient(colors: [Color(0xFF4C1D95), Color(0xFF7C3AED)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-                ),
-                child: Stack(children: [
-                  // Left content
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('My Points', style: GoogleFonts.poppins(color: Colors.white70, fontSize: 18)),
-                      const SizedBox(height: 10),
-                      Text(_formatPoints(totalPoints), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 36)),
-                      const SizedBox(height: 4),
-                      const Text('PTS', style: TextStyle(color: Colors.white70, fontSize: 13)),
-                      const SizedBox(height: 18),
-                      SizedBox(
-                        width: 140,
-                        height: 42,
-                        child: ElevatedButton(
-                          onPressed: showActivityHistory,
-                          style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30))),
-                          child: const Text('View History'),
-                        ),
-                      ),
-                    ]),
-                  ),
-
-                  // Robot overlapping right
-                  Positioned(
-                    right: -10,
-                    bottom: -15,
-                    child: Image.asset('assets/robot.png', width: 150),
-                  ),
-                ]),
+              // Points card
+              PointsCard(
+                points: totalPoints,
+                nextRewardTitle: getNextReward()?['title']?.toString(),
+                nextRewardCost: (getNextReward()?['points_required'] as num?)?.toDouble(),
+                onHistory: showActivityHistory,
               ),
 
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.xl),
 
-              // Activities
+              // Earn tasks
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(color: const Color(0xFF2A125A), borderRadius: BorderRadius.circular(24)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text('Daily Activities', style: GoogleFonts.poppins(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 16),
-                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      _activityTile(
-                        icon: Icons.calendar_today,
-                        label: 'Survey Challenge',
-                        points: isSurveyLoading ? 'Loading...' : '+5 pts',
-                        onTap: isSurveyLoading ? () {} : loadSurvey,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const SectionHeader('Earn Points', subtitle: 'Complete tasks to grow your balance'),
+                  const SizedBox(height: AppSpacing.md),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: AppSpacing.md,
+                    crossAxisSpacing: AppSpacing.md,
+                    childAspectRatio: 2.3,
+                    children: [
+                      TaskTile(
+                        icon: Icons.assignment_rounded,
+                        label: 'Survey',
+                        reward: '+5 pts',
+                        loading: isSurveyLoading,
+                        onTap: loadSurvey,
                       ),
-                                  _activityTile(
-              icon: Icons.play_circle_fill,
-              label: 'Watch Video',
-              points: '+0.20 pts',
-              onTap: watchVideo,
-            ),
-                      _activityTile(
-                        icon: Icons.autorenew,
+                      TaskTile(
+                        icon: Icons.play_circle_fill_rounded,
+                        label: 'Watch Video',
+                        reward: '+0.20 pts',
+                        tint: const Color(0xFF38BDF8),
+                        onTap: watchVideo,
+                      ),
+                      TaskTile(
+                        icon: Icons.autorenew_rounded,
                         label: 'Lucky Spin',
-                        points: '+50 pts',
+                        reward: 'Up to +50 pts',
+                        tint: const Color(0xFFF472B6),
                         onTap: showRoulettePopup,
                       ),
-                      _activityTile(
-                        icon: Icons.group_add,
+                      TaskTile(
+                        icon: Icons.group_add_rounded,
                         label: 'Invite Friend',
-                        points: 'Soon',
+                        reward: 'Coming soon',
+                        tint: AppColors.gain,
+                        disabled: true,
                         onTap: () => showComingSoonDialog('Invite Friend'),
                       ),
-                    ]),
-                  ]),
-                ),
+                    ],
+                  ),
+                ]),
               ),
 
               const SizedBox(height: 16),
@@ -2070,36 +2042,6 @@ Future<void> watchVideo() async {
       ),
     );
   }
-}
-
-Widget _activityTile({
-  required IconData icon,
-  required String label,
-  required String points,
-  required VoidCallback onTap,
-}) {
-  return Expanded(
-    child: GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(color: const Color(0xFF381B75), borderRadius: BorderRadius.circular(20)),
-        child: Column(children: [Icon(icon, color: const Color(0xFFFFD54F), size: 28), const SizedBox(height: 10), Text(label, textAlign: TextAlign.center, style: GoogleFonts.poppins(color: Colors.white, fontSize: 12)), const SizedBox(height: 8), Text(
-  points,
-  textAlign: TextAlign.center,
-  maxLines: 2,
-  overflow: TextOverflow.ellipsis,
-  style: GoogleFonts.poppins(
-    color: const Color(0xFFFFD54F),
-    fontSize: points == 'Coming Soon' ? 9 : 12,
-    fontWeight: FontWeight.bold,
-    height: 1.1,
-  ),
-),]),
-      ),
-    ),
-  );
 }
 
 class _HomePopupGifDialog extends StatelessWidget {
