@@ -16,6 +16,8 @@ import 'package:video_player/video_player.dart';
 import '../widgets/banner_ad_widget.dart';
 import '../widgets/home/points_card.dart';
 import '../widgets/home/task_tile.dart';
+import '../widgets/home/app_config_widgets.dart';
+import '../services/app_config_service.dart';
 import '../theme.dart';
 
 
@@ -42,6 +44,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   final Map<int, bool> expandedRewards = {};
   String userName = "Member";
   String memberCode = "";
+  // Lucky Spin: one per day; true once this account has spun today
+  bool _spunToday = false;
   double totalPoints = 0.0;
   String recentTitle = "No rewards yet";
   String recentDescription = "SPIN TO EARN POINTS";
@@ -70,10 +74,8 @@ double _currentTurns = 0.0;
   final String hotspotApiUrl = "https://54.255.150.15/mobile-api/location";
 
   int earnedPoints = 0;
-// Toggle this to control the Rewards Store section only.
-// true  -> shows "Coming Soon" card
-// false -> shows the real "Rewards You Can Redeem" list
-bool isRewardsStoreComingSoon = false;
+// Rewards store "Coming soon" is now a dashboard switch (App Settings),
+// used by RedeemPage.
 
 void showComingSoonDialog(String feature) {
   showDialog(
@@ -256,6 +258,9 @@ Future<void> checkForAppUpdate() async {
 void initState() {
   super.initState();
 
+  // Dashboard App Settings: rebuild Home when new settings arrive
+  AppConfigService.instance.config.addListener(_onAppConfig);
+
   WidgetsBinding.instance.addPostFrameCallback((_) {
     checkForAppUpdate();
     _showHomePopup();
@@ -288,15 +293,81 @@ _confettiController = AnimationController(
     loadHotspotLocations();
   }
 
-  void _showHomePopup() {
+  void _onAppConfig() {
+    if (mounted) setState(() {});
+  }
+
+  AppConfig get appConfig => AppConfigService.instance.config.value;
+
+  /// One Earn Points tile. What it does is fixed in the app; its name, the
+  /// line under it and on / coming soon come from App Settings.
+  Widget _taskTile(AppTile t) {
+    final reward = t.reward.isEmpty ? (t.comingSoon ? 'Coming soon' : '') : t.reward;
+    void comingSoon() => showComingSoonDialog(t.label);
+    switch (t.key) {
+      case 'survey':
+        return TaskTile(
+          icon: Icons.assignment_rounded,
+          label: t.label,
+          reward: reward,
+          loading: isSurveyLoading,
+          disabled: t.comingSoon,
+          onTap: t.comingSoon ? comingSoon : loadSurvey,
+        );
+      case 'watch_video':
+        return TaskTile(
+          icon: Icons.play_circle_fill_rounded,
+          label: t.label,
+          reward: reward,
+          tint: const Color(0xFF38BDF8),
+          disabled: t.comingSoon,
+          onTap: t.comingSoon ? comingSoon : watchVideo,
+        );
+      case 'lucky_spin':
+        return TaskTile(
+          icon: Icons.autorenew_rounded,
+          label: t.label,
+          reward: reward,
+          tint: const Color(0xFFF472B6),
+          disabled: t.comingSoon,
+          onTap: t.comingSoon ? comingSoon : openLuckySpin,
+        );
+      default: // invite_friend
+        return TaskTile(
+          icon: Icons.group_add_rounded,
+          label: t.label,
+          reward: reward,
+          tint: AppColors.gain,
+          disabled: t.comingSoon,
+          onTap: t.comingSoon ? comingSoon : inviteFriend,
+        );
+    }
+  }
+
+  /// Opening popup + announcement popup, both set in the dashboard.
+  /// Waits briefly for fresh settings so a popup turned off isn't shown.
+  Future<void> _showHomePopup() async {
     if (_homePopupShown || !mounted) return;
     _homePopupShown = true;
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (_) => const _HomePopupGifDialog(),
-    );
+    try {
+      await AppConfigService.instance.load().timeout(const Duration(seconds: 4));
+    } catch (_) {}
+    if (!mounted) return;
+
+    final popup = appConfig.popup;
+    if (popup != null) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (_) => _HomePopupGifDialog(popup: popup),
+      );
+    }
+
+    final a = appConfig.announcement;
+    if (a != null && a.style == 'popup' && mounted) {
+      await showAnnouncementPopupOnce(context, a);
+    }
   }
 
   Future<void> loadHotspotLocations() async {
@@ -330,6 +401,7 @@ _confettiController = AnimationController(
 
   @override
 void dispose() {
+  AppConfigService.instance.config.removeListener(_onAppConfig);
   _wheelController.dispose();
   _glowController.dispose();
   _bounceController.dispose();
@@ -347,6 +419,41 @@ void dispose() {
       if (reward['points_required'] > totalPoints) return reward as Map<String, dynamic>;
     }
     return null;
+  }
+
+  /// Lucky Spin tile: already spun today -> a clear popup, not the wheel.
+  void openLuckySpin() {
+    if (_spunToday) {
+      _showAlreadySpunDialog();
+      return;
+    }
+    showRoulettePopup();
+  }
+
+  void _showAlreadySpunDialog() {
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text(
+          'Already Spun Today',
+          style: TextStyle(color: Color(0xFF6C2BD9), fontWeight: FontWeight.bold),
+        ),
+        content: const Text(
+          "You've used today's Lucky Spin. Come back tomorrow for another spin!",
+          style: TextStyle(color: Color(0xFF6C2BD9)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text(
+              'OK',
+              style: TextStyle(color: Color(0xFF6C2BD9), fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
  void showRoulettePopup() {
@@ -395,13 +502,26 @@ double getTurnsForIndex(int index, {int extraSpins = 6}) {
 
       if (data['success'] != true) {
         setStateSB(() => _isSpinning = false);
+        final message = data['message']?.toString() ?? 'Spin failed';
+        // Already spun today: close the wheel and say so clearly
+        // (a SnackBar was hidden behind the wheel)
+        if (resp.statusCode == 403 && message.toLowerCase().contains('already')) {
+          _spunToday = true;
+          if (mounted) {
+            Navigator.of(context).pop();
+            _showAlreadySpunDialog();
+          }
+          return;
+        }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(data['message'] ?? 'Spin failed')),
+            SnackBar(content: Text(message)),
           );
         }
         return;
       }
+
+      _spunToday = true;
 
       final reward = data['reward'];
       final newTotal = (data['total_points'] as num).toDouble();
@@ -777,7 +897,7 @@ setState(() {
         if (lastRouletteStr == null || lastRouletteStr.isEmpty) {
           showRoulette = true;
         } else {
-          final lastRouletteDate = DateTime.tryParse(lastRouletteStr);
+          final lastRouletteDate = DateTime.tryParse(lastRouletteStr)?.toLocal();
           if (lastRouletteDate == null) {
             showRoulette = true;
           } else {
@@ -786,6 +906,8 @@ setState(() {
             showRoulette = !isSameDay;
           }
         }
+
+        _spunToday = !showRoulette;
 
         if (showRoulette && mounted) {
           await Future.delayed(const Duration(milliseconds: 500));
@@ -1879,6 +2001,10 @@ Future<void> watchVideo() async {
 
               const SizedBox(height: 15),
 
+              // Announcement strip (dashboard: App Settings)
+              if (appConfig.announcement != null && appConfig.announcement!.style == 'strip')
+                AnnouncementStrip(announcement: appConfig.announcement!),
+
               // Points card
               PointsCard(
                 points: totalPoints,
@@ -1893,7 +2019,10 @@ Future<void> watchVideo() async {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const SectionHeader('Earn Points', subtitle: 'Complete tasks to grow your balance'),
+                  SectionHeader(
+                    appConfig.texts['earn_title'] ?? 'Earn Points',
+                    subtitle: (appConfig.texts['earn_subtitle'] ?? '').isEmpty ? null : appConfig.texts['earn_subtitle'],
+                  ),
                   const SizedBox(height: AppSpacing.md),
                   GridView.count(
                     crossAxisCount: 2,
@@ -1902,37 +2031,8 @@ Future<void> watchVideo() async {
                     mainAxisSpacing: AppSpacing.md,
                     crossAxisSpacing: AppSpacing.md,
                     childAspectRatio: 2.3,
-                    children: [
-                      TaskTile(
-                        icon: Icons.assignment_rounded,
-                        label: 'Survey',
-                        reward: '+5 pts',
-                        loading: isSurveyLoading,
-                        onTap: loadSurvey,
-                      ),
-                      TaskTile(
-                        icon: Icons.play_circle_fill_rounded,
-                        label: 'Watch Video',
-                        reward: '+0.20 pts',
-                        tint: const Color(0xFF38BDF8),
-                        onTap: watchVideo,
-                      ),
-                      TaskTile(
-                        icon: Icons.autorenew_rounded,
-                        label: 'Lucky Spin',
-                        reward: 'Up to +50 pts',
-                        tint: const Color(0xFFF472B6),
-                        onTap: showRoulettePopup,
-                      ),
-                      TaskTile(
-                        icon: Icons.group_add_rounded,
-                        label: 'Invite Friend',
-                        reward: 'Coming soon',
-                        tint: AppColors.gain,
-                        disabled: true,
-                        onTap: () => showComingSoonDialog('Invite Friend'),
-                      ),
-                    ],
+                    // Order, names and on / coming soon / hidden come from App Settings
+                    children: [for (final t in appConfig.tiles) _taskTile(t)],
                   ),
                 ]),
               ),
@@ -1943,28 +2043,10 @@ Future<void> watchVideo() async {
 
               const SizedBox(height: 16),
 
-              // Promotional banner
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: GestureDetector(
-                    onTap: () async {
-                      final uri = Uri.parse(
-                        'https://bingoplus.com/gc/bus?palcode=1976577944109010944',
-                      );
-                      await launchUrl(
-                        uri,
-                        mode: LaunchMode.externalApplication,
-                      );
-                    },
-                    child: Image.asset(
-                      'assets/ads-section.png',
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
+              // Promotional banners (dashboard: App Settings)
+              PromoBannerCarousel(
+                banners: appConfig.banners,
+                rotateSeconds: appConfig.bannerRotateSeconds,
               ),
               const SizedBox(height: 16),
 
@@ -1973,7 +2055,7 @@ Future<void> watchVideo() async {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(children: [
-                  Align(alignment: Alignment.centerLeft, child: Text('Find WiFi Hotspots', style: GoogleFonts.poppins(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700, shadows: [Shadow(color: Colors.black26, offset: Offset(0,1), blurRadius: 3)]))),
+                  Align(alignment: Alignment.centerLeft, child: Text(appConfig.texts['hotspots_title'] ?? 'Find WiFi Hotspots', style: GoogleFonts.poppins(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700, shadows: [Shadow(color: Colors.black26, offset: Offset(0,1), blurRadius: 3)]))),
                   const SizedBox(height: 8),
                   GestureDetector(
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutPage())),
@@ -2024,7 +2106,8 @@ Future<void> watchVideo() async {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Text('Tap the map to open the full hotspot map', style: GoogleFonts.poppins(color: Colors.white70, fontSize: 13)),
+                  if ((appConfig.texts['hotspots_hint'] ?? '').isNotEmpty)
+                    Text(appConfig.texts['hotspots_hint']!, style: GoogleFonts.poppins(color: Colors.white70, fontSize: 13)),
                 ]),
               ),
 
@@ -2045,7 +2128,8 @@ Future<void> watchVideo() async {
 }
 
 class _HomePopupGifDialog extends StatelessWidget {
-  const _HomePopupGifDialog();
+  final AppBanner popup;
+  const _HomePopupGifDialog({required this.popup});
 
   @override
   Widget build(BuildContext context) {
@@ -2061,14 +2145,10 @@ class _HomePopupGifDialog extends StatelessWidget {
             alignment: Alignment.topRight,
             children: [
               GestureDetector(
-                onTap: () async {
-                  final uri = Uri.parse(
-                    'https://bingoplus.com/gc/bus?palcode=1976577944109010944',
-                  );
-                  await launchUrl(uri, mode: LaunchMode.externalApplication);
-                },
-                child: Image.asset(
-                  'assets/pop.gif',
+                onTap: popup.linkUrl.isEmpty ? null : () => openConfigLink(popup.linkUrl),
+                child: popup.imageUrl.startsWith('asset:')
+                    ? Image.asset(
+                  popup.imageUrl.substring(6),
                   fit: BoxFit.contain,
                   errorBuilder: (_, __, ___) => const SizedBox(
                     height: 300,
@@ -2079,7 +2159,20 @@ class _HomePopupGifDialog extends StatelessWidget {
                       ),
                     ),
                   ),
-                ),
+                )
+                    : Image.network(
+                        AppConfigService.resolveUrl(popup.imageUrl),
+                        fit: BoxFit.contain,
+                        loadingBuilder: (_, child, progress) => progress == null
+                            ? child
+                            : const SizedBox(height: 300, child: Center(child: CircularProgressIndicator())),
+                        errorBuilder: (_, __, ___) => const SizedBox(
+                          height: 300,
+                          child: Center(
+                            child: Text('Unable to load promotion.', style: TextStyle(color: Colors.white70)),
+                          ),
+                        ),
+                      ),
                 ),
               IconButton(
                 tooltip: 'Close',

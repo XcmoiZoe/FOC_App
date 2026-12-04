@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'screens/splash_screen.dart';
+import 'services/app_config_service.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -12,6 +13,9 @@ Future<void> main() async {
   if (!kIsWeb) {
     await MobileAds.instance.initialize();
   }
+
+  // Dashboard App Settings: load the saved copy and ask the server (no wait)
+  AppConfigService.instance.load();
 
   runApp(const MyApp());
 }

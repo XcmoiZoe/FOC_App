@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme.dart';
+import '../services/app_config_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -367,6 +368,40 @@ class _RedeemPageState extends State<RedeemPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Dashboard switch (App Settings): rewards list -> "Coming soon"
+    return ValueListenableBuilder<AppConfig>(
+      valueListenable: AppConfigService.instance.config,
+      builder: (context, config, _) => config.rewardsStoreComingSoon ? _comingSoon() : _rewards(context),
+    );
+  }
+
+  Widget _comingSoon() {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Rewards', style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.w700)),
+              const Expanded(
+                child: Center(
+                  child: _EmptyState(
+                    icon: Icons.rocket_launch_rounded,
+                    title: 'Coming soon',
+                    message: 'The rewards store is getting ready. Keep earning points and check back soon.',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rewards(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
