@@ -22,11 +22,11 @@ class _GameInfo {
 
 final _games = <_GameInfo>[
   _GameInfo('signal-stack', 'Signal Stack', 'Fit the falling network blocks into full rows.', Icons.view_agenda_rounded,
-      const [Color(0xFF8B5CF6), Color(0xFF0EA5E9)], '', () => const SignalStackGame()),
+      const [Color(0xFF6F2DBD), Color(0xFFA855F7)], '', () => const SignalStackGame()),
   _GameInfo('signal-jump', 'Signal Jump', 'Run, jump and dodge spikes. Hold to keep jumping.', Icons.bolt_rounded,
-      const [Color(0xFFF97316), Color(0xFFEC4899)], ' m', () => const SignalJumpGame()),
+      const [Color(0xFFF97316), Color(0xFFDB2777)], ' m', () => const SignalJumpGame()),
   _GameInfo('wifi-flyer', 'WiFi Flyer', 'Fly the YES! logo between the signal towers.', Icons.flight_rounded,
-      const [Color(0xFF6366F1), Color(0xFFF59E0B)], '', () => const WifiFlyerGame()),
+      const [Color(0xFF4C1D95), Color(0xFFF59E0B)], '', () => const WifiFlyerGame()),
 ];
 
 /// The app's mini games, with every player's ranking.

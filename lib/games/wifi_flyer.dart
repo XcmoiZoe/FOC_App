@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'game_shell.dart';
+import 'game_sound.dart';
 import 'ranking_view.dart';
 
 /* WiFi Flyer: fly the YES! logo through the gaps between signal towers.
@@ -70,6 +71,7 @@ class _WifiFlyerGameState extends State<WifiFlyerGame> with SingleTickerProvider
   void initState() {
     super.initState();
     _ticker = createTicker(_frame)..start();
+    GameSound.instance.preload(const ['flap', 'coin', 'crash']);
     GameScores.best('wifi-flyer').then((b) => mounted ? setState(() => best = b) : null);
     rootBundle.load('assets/games/yes_logo.png').then((d) async {
       final codec = await ui.instantiateImageCodec(d.buffer.asUint8List());
@@ -100,6 +102,7 @@ class _WifiFlyerGameState extends State<WifiFlyerGame> with SingleTickerProvider
     s.phase = _Phase.dead;
     s.flash = 0.8;
     HapticFeedback.heavyImpact();
+    GameSound.instance.crash();
     if (s.score > 0) setState(() => note = 'Saving...');
     final r = await GameSave.finish('wifi-flyer', s.score, s.score, DateTime.now().difference(_startedAt).inMilliseconds);
     if (mounted) {
@@ -140,6 +143,7 @@ class _WifiFlyerGameState extends State<WifiFlyerGame> with SingleTickerProvider
         if (!tw.passed && tw.x + _towerW < _logoX - 22) {
           tw.passed = true;
           s.score += 1;
+          GameSound.instance.coin();
           HapticFeedback.selectionClick();
         }
       }
@@ -168,6 +172,7 @@ class _WifiFlyerGameState extends State<WifiFlyerGame> with SingleTickerProvider
       _startedAt = DateTime.now();
     }
     s.vy = _flap;
+    GameSound.instance.flap();
   }
 
   void _ranking() => showRanking(context, game: 'wifi-flyer', title: 'WiFi Flyer');
@@ -187,7 +192,6 @@ class _WifiFlyerGameState extends State<WifiFlyerGame> with SingleTickerProvider
   Widget build(BuildContext context) {
     return GameShell(
       title: 'WiFi Flyer',
-      background: const Color(0xFF0B1033),
       actions: [GameBarButton(icon: Icons.leaderboard_rounded, tooltip: 'Ranking', onTap: _ranking)],
       child: Stack(fit: StackFit.expand, children: [
         Listener(
@@ -219,8 +223,8 @@ class _Painter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     // Letterbox: sky above, ground below
-    canvas.drawRect(Offset.zero & Size(size.width, size.height / 2), Paint()..color = const Color(0xFF0B1033));
-    canvas.drawRect(Rect.fromLTWH(0, size.height / 2, size.width, size.height / 2), Paint()..color = const Color(0xFF140B2E));
+    canvas.drawRect(Offset.zero & Size(size.width, size.height / 2), Paint()..color = const Color(0xFF200F46));
+    canvas.drawRect(Rect.fromLTWH(0, size.height / 2, size.width, size.height / 2), Paint()..color = const Color(0xFF1A0B3B));
     final f = fitWorld(size, _w, _h);
     canvas.save();
     canvas.translate(f.o.dx, f.o.dy);
@@ -232,7 +236,7 @@ class _Painter extends CustomPainter {
       const Rect.fromLTWH(0, 0, _w, _h),
       Paint()
         ..shader = ui.Gradient.linear(const Offset(0, 0), const Offset(0, _ground),
-            const [Color(0xFF0B1033), Color(0xFF2A1460), Color(0xFF53207A)], const [0, 0.6, 1]),
+            const [Color(0xFF200F46), Color(0xFF3B1A7A), Color(0xFF5B2A9A)], const [0, 0.6, 1]),
     );
     for (final st in s.stars) {
       final a = (0.5 + 0.5 * sin(s.t * 2 + st.x)).clamp(0.0, 1.0);
@@ -241,8 +245,8 @@ class _Painter extends CustomPainter {
 
     // City skyline (slow parallax) with lit windows
     final cityShift = (s.scroll * 0.25) % (34 * 14);
-    final bld = Paint()..color = const Color(0xFF1A0F3D);
-    final win = Paint()..color = const Color(0x8CFFC85A);
+    final bld = Paint()..color = const Color(0xFF1A0B3B);
+    final win = Paint()..color = const Color(0x8CFFC107);
     for (var rep = 0; rep < 2; rep++) {
       for (final b in s.city) {
         final x = b.x - cityShift + rep * 34 * 14;
@@ -261,7 +265,7 @@ class _Painter extends CustomPainter {
       final top = tw.gapY - tw.gap / 2, bottom = tw.gapY + tw.gap / 2;
       final body = Paint()
         ..shader = ui.Gradient.linear(Offset(tw.x, 0), Offset(tw.x + _towerW, 0),
-            const [Color(0xFFC2410C), Color(0xFFFB923C), Color(0xFF9A3412)], const [0, 0.45, 1]);
+            const [Color(0xFFD97706), Color(0xFFFFC107), Color(0xFFB45309)], const [0, 0.45, 1]);
       canvas.drawRect(Rect.fromLTWH(tw.x, 0, _towerW, top), body);
       canvas.drawRect(Rect.fromLTWH(tw.x, bottom, _towerW, _ground - bottom), body);
       final lattice = Paint()
@@ -281,11 +285,11 @@ class _Painter extends CustomPainter {
         canvas.drawPath(p, lattice);
         canvas.restore();
       }
-      final cap = Paint()..color = const Color(0xFF7C2D12);
+      final cap = Paint()..color = const Color(0xFF92400E);
       canvas.drawRect(Rect.fromLTWH(tw.x - 5, top - 16, _towerW + 10, 16), cap);
       canvas.drawRect(Rect.fromLTWH(tw.x - 5, bottom, _towerW + 10, 16), cap);
       final arc = Paint()
-        ..color = tw.passed ? const Color(0xFF34D399) : const Color(0xFFFDE68A)
+        ..color = tw.passed ? Colors.white : const Color(0xFFFDE68A)
         ..strokeWidth = 2.5
         ..style = PaintingStyle.stroke;
       final cx = tw.x + _towerW / 2;
@@ -295,10 +299,10 @@ class _Painter extends CustomPainter {
     }
 
     // Ground with moving stripes
-    canvas.drawRect(const Rect.fromLTWH(0, _ground, _w, _h - _ground), Paint()..color = const Color(0xFF140B2E));
-    canvas.drawRect(const Rect.fromLTWH(0, _ground, _w, 4), Paint()..color = const Color(0xFFF97316));
+    canvas.drawRect(const Rect.fromLTWH(0, _ground, _w, _h - _ground), Paint()..color = const Color(0xFF1A0B3B));
+    canvas.drawRect(const Rect.fromLTWH(0, _ground, _w, 4), Paint()..color = const Color(0xFFFFC107));
     final stripe = s.scroll % 40;
-    final sp = Paint()..color = const Color(0x59F97316);
+    final sp = Paint()..color = const Color(0x40FFC107);
     for (var x = -stripe; x < _w; x += 40) {
       canvas.drawPath(
         Path()

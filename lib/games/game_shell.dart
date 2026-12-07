@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme.dart';
+import 'game_sound.dart';
 
 /// Best scores, kept on this phone.
 class GameScores {
@@ -39,7 +40,7 @@ class GameShell extends StatefulWidget {
     required this.title,
     required this.child,
     this.landscape = false,
-    this.background = const Color(0xFF0B1033),
+    this.background = AppColors.background,
     this.actions = const [],
   });
 
@@ -49,6 +50,12 @@ class GameShell extends StatefulWidget {
 
 class _GameShellState extends State<GameShell> {
   bool _full = false;
+
+  @override
+  void initState() {
+    super.initState();
+    GameSound.instance.init();
+  }
 
   Future<void> _setFull(bool on) async {
     setState(() => _full = on);
@@ -89,6 +96,17 @@ class _GameShellState extends State<GameShell> {
             ),
           ),
           ...widget.actions,
+          ValueListenableBuilder<bool>(
+            valueListenable: GameSound.instance.muted,
+            builder: (_, muted, _) => Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: _RoundButton(
+                icon: muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                tooltip: muted ? 'Sound on' : 'Sound off',
+                onTap: GameSound.instance.toggleMute,
+              ),
+            ),
+          ),
           const SizedBox(width: 6),
           _RoundButton(
             icon: _full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
@@ -124,7 +142,7 @@ class _RoundButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: Colors.white.withValues(alpha: 0.12),
+        color: AppColors.surfaceHigh,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),

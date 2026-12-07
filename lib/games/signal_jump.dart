@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'game_shell.dart';
+import 'game_sound.dart';
 import 'ranking_view.dart';
 
 /* Signal Jump: the YES cube runs on its own. Tap (hold to keep jumping) to
@@ -100,6 +101,7 @@ class _SignalJumpGameState extends State<SignalJumpGame> with SingleTickerProvid
   void initState() {
     super.initState();
     _ticker = createTicker(_frame)..start();
+    GameSound.instance.preload(const ['jump', 'pad', 'orb', 'crash', 'checkpoint']);
     GameScores.best('signal-jump').then((b) {
       if (mounted) setState(() => s.best = b);
     });
@@ -107,6 +109,7 @@ class _SignalJumpGameState extends State<SignalJumpGame> with SingleTickerProvid
 
   @override
   void dispose() {
+    GameSound.instance.stopBeat();
     _ticker.dispose();
     s.dispose();
     super.dispose();
@@ -175,6 +178,7 @@ class _SignalJumpGameState extends State<SignalJumpGame> with SingleTickerProvid
             s.vy = _padV;
             s.grounded = false;
             HapticFeedback.lightImpact();
+            GameSound.instance.pad();
             _burst(o.x + _u / 2, o.y + 6, 12, const [Color(0xFFFACC15), Color(0xFFFEF08A)]);
           }
         case _Ob.orb:
@@ -185,6 +189,7 @@ class _SignalJumpGameState extends State<SignalJumpGame> with SingleTickerProvid
             o.used = true;
             s.vy = _orbV;
             HapticFeedback.lightImpact();
+            GameSound.instance.orb();
             _burst(o.x + _u / 2, o.y + _u / 2, 14, const [Color(0xFFFACC15), Colors.white]);
           }
       }
@@ -197,6 +202,8 @@ class _SignalJumpGameState extends State<SignalJumpGame> with SingleTickerProvid
     s.flash = 0.7;
     s.held = false;
     HapticFeedback.heavyImpact();
+    GameSound.instance.stopBeat();
+    GameSound.instance.crash();
     _burst(s.dist + _s / 2, s.py + _s / 2, 40,
         const [Color(0xFFF97316), Color(0xFFFDE68A), Color(0xFFFB923C), Colors.white], 1.4);
     final m = (s.dist / _u).floor();
@@ -229,6 +236,7 @@ class _SignalJumpGameState extends State<SignalJumpGame> with SingleTickerProvid
     } else if (s.phase == _Phase.playing) {
       final m = s.dist / _u;
       s.speed = _speedAt(m);
+      GameSound.instance.beatTempo(120 + ((s.speed - _startSpeed) / (_maxSpeed - _startSpeed)) * 40);
       _build();
       var alive = true;
       for (var i = 0; i < _substeps && alive; i++) {
@@ -237,6 +245,7 @@ class _SignalJumpGameState extends State<SignalJumpGame> with SingleTickerProvid
         if (alive && s.grounded && s.held) {
           s.vy = _jumpV;
           s.grounded = false;
+          GameSound.instance.jump();
         }
       }
       if (s.grounded) {
@@ -259,6 +268,7 @@ class _SignalJumpGameState extends State<SignalJumpGame> with SingleTickerProvid
         s.bannerText = '${s.lastMark} m!';
         s.bannerT = 1.2;
         HapticFeedback.mediumImpact();
+        GameSound.instance.checkpoint();
       }
       if (!alive) _die();
     }
@@ -295,6 +305,7 @@ class _SignalJumpGameState extends State<SignalJumpGame> with SingleTickerProvid
       note = '';
     });
     _startedAt = DateTime.now();
+    GameSound.instance.startBeat();
   }
 
   void _press() {
@@ -309,7 +320,6 @@ class _SignalJumpGameState extends State<SignalJumpGame> with SingleTickerProvid
     return GameShell(
       title: 'Signal Jump',
       landscape: true,
-      background: const Color(0xFF0B0A1F),
       actions: [GameBarButton(icon: Icons.leaderboard_rounded, tooltip: 'Ranking', onTap: _ranking)],
       child: Stack(fit: StackFit.expand, children: [
         Listener(
@@ -359,7 +369,7 @@ class _Painter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0B0A1F));
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF200F46));
     final f = fitWorld(size, _w, _h);
     canvas.save();
     canvas.translate(f.o.dx, f.o.dy);
@@ -375,19 +385,19 @@ class _Painter extends CustomPainter {
     final pulse = pow(1 - beatPhase, 3).toDouble();
 
     // Sky: hue shifts as you go further
-    final hue = (250 + s.dist / 60) % 360;
+    final hue = 262 + sin(s.dist / 1500) * 12;
     canvas.drawRect(
       const Rect.fromLTWH(0, 0, _w, _h),
       Paint()
         ..shader = ui.Gradient.linear(const Offset(0, 0), const Offset(0, _ground),
-            [_hsl(hue, 0.7, 0.10 + pulse * 0.04), _hsl(hue + 40, 0.75, 0.22 + pulse * 0.06)]),
+            [_hsl(hue, 0.7, 0.10 + pulse * 0.04), _hsl(hue + 20, 0.7, 0.24 + pulse * 0.06)]),
     );
 
     // Background squares (parallax)
     final sq = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
-      ..color = _hsl(hue + 60, 0.9, 0.7, 0.07 + pulse * 0.06);
+      ..color = _hsl(hue + 25, 0.9, 0.75, 0.07 + pulse * 0.06);
     final far = (s.dist * 0.2) % 160;
     for (var x = -far - 160; x < _w + 160; x += 160) {
       for (double y = 20; y < _ground - 40; y += 120) {
@@ -407,7 +417,7 @@ class _Painter extends CustomPainter {
       const Rect.fromLTWH(0, _ground, _w, _h - _ground),
       Paint()
         ..shader = ui.Gradient.linear(
-            const Offset(0, _ground), const Offset(0, _h), [_hsl(hue + 40, 0.6, 0.18), _hsl(hue + 40, 0.6, 0.08)]),
+            const Offset(0, _ground), const Offset(0, _h), [_hsl(hue + 8, 0.55, 0.2), _hsl(hue + 8, 0.6, 0.09)]),
     );
     final tileLine = Paint()
       ..color = Colors.white.withValues(alpha: 0.08)
@@ -442,13 +452,13 @@ class _Painter extends CustomPainter {
       final y = sy(o.y);
       switch (o.t) {
         case _Ob.block:
-          canvas.drawRect(Rect.fromLTWH(x, y - _u, _u, _u), Paint()..color = const Color(0xFF0F172A));
+          canvas.drawRect(Rect.fromLTWH(x, y - _u, _u, _u), Paint()..color = const Color(0xFF1A0B3B));
           canvas.drawRect(
               Rect.fromLTWH(x + 1.5, y - _u + 1.5, _u - 3, _u - 3),
               Paint()
                 ..style = PaintingStyle.stroke
                 ..strokeWidth = 2.5
-                ..color = _hsl(hue + 160, 0.9, 0.6 + pulse * 0.15));
+                ..color = Color.lerp(const Color(0xFFFFC107), Colors.white, pulse * 0.35)!);
           canvas.drawRect(
               Rect.fromLTWH(x + 9, y - _u + 9, _u - 18, _u - 18),
               Paint()
@@ -461,14 +471,14 @@ class _Painter extends CustomPainter {
             ..lineTo(x + _u / 2, y - _u * 0.9)
             ..lineTo(x + _u - 2, y)
             ..close();
-          canvas.drawPath(path, Paint()..color = const Color(0xFF0F172A));
+          canvas.drawPath(path, Paint()..color = const Color(0xFF1A0B3B));
           canvas.drawPath(
               path,
               Paint()
                 ..style = PaintingStyle.stroke
                 ..strokeWidth = 2.5
                 ..shader = ui.Gradient.linear(
-                    Offset(0, y - _u), Offset(0, y), const [Color(0xFFF8FAFC), Color(0xFF334155)]));
+                    Offset(0, y - _u), Offset(0, y), const [Colors.white, Color(0xFF8B5CF6)]));
         case _Ob.pad:
           final r = Rect.fromCenter(center: Offset(x + _u / 2, y - 3), width: _u - 6, height: 12);
           canvas.drawArc(r, pi, pi, true, Paint()

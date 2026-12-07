@@ -3,8 +3,9 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  share_plus
+  audioplayers_windows
   url_launcher_windows
+  share_plus
   webview_windows
 )
 

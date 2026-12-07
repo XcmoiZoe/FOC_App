@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 
 import '../theme.dart';
 import 'game_shell.dart';
+import 'game_sound.dart';
 import 'ranking_view.dart';
 
 /* Signal Stack: network blocks fall into the rack. Move and turn them to fill
@@ -33,12 +34,12 @@ typedef _Cells = List<(int, int)>;
 
 const _shapes = <(_Cells, Color)>[
   ([(0, 1), (1, 1), (2, 1), (3, 1)], Color(0xFFF97316)), // bar
-  ([(0, 0), (1, 0), (0, 1), (1, 1)], Color(0xFFF59E0B)), // square
-  ([(1, 0), (0, 1), (1, 1), (2, 1)], Color(0xFF8B5CF6)), // tee
-  ([(1, 0), (2, 0), (0, 1), (1, 1)], Color(0xFF14B8A6)), // zig
-  ([(0, 0), (1, 0), (1, 1), (2, 1)], Color(0xFFF43F5E)), // zag
-  ([(0, 0), (0, 1), (1, 1), (2, 1)], Color(0xFF0EA5E9)), // hook
-  ([(2, 0), (0, 1), (1, 1), (2, 1)], Color(0xFF84CC16)), // crook
+  ([(0, 0), (1, 0), (0, 1), (1, 1)], Color(0xFFFFC107)), // square
+  ([(1, 0), (0, 1), (1, 1), (2, 1)], Color(0xFFA78BFA)), // tee
+  ([(1, 0), (2, 0), (0, 1), (1, 1)], Color(0xFFF472B6)), // zig
+  ([(0, 0), (1, 0), (1, 1), (2, 1)], Color(0xFFFB7185)), // zag
+  ([(0, 0), (0, 1), (1, 1), (2, 1)], Color(0xFFE879F9)), // hook
+  ([(2, 0), (0, 1), (1, 1), (2, 1)], Color(0xFFFDE68A)), // crook
 ];
 
 int _fallMs(int level) => max(70, 800 - (level - 1) * 70);
@@ -115,6 +116,7 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker(_frame)..start();
+    GameSound.instance.preload(const ['move', 'turn', 'drop', 'lock', 'clear1', 'clear2', 'combo1', 'combo_break', 'level_up', 'game_over']);
     GameScores.best('signal-stack').then((b) {
       if (mounted) setState(() => best = b);
     });
@@ -149,6 +151,7 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
       note = s.score > 0 ? 'Saving...' : '';
     });
     HapticFeedback.heavyImpact();
+    GameSound.instance.gameOver();
     final r = await GameSave.finish('signal-stack', s.score, s.lines, DateTime.now().difference(_startedAt).inMilliseconds);
     if (mounted) {
       setState(() {
@@ -196,6 +199,8 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
       s.clearingT = 0;
     } else {
       HapticFeedback.selectionClick();
+      GameSound.instance.lock();
+      if (s.combo > 1) GameSound.instance.comboBreak();
       if (s.combo > 0) setState(() => s.combo = 0);
       _spawn();
     }
@@ -216,6 +221,9 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
     s.bestCombo = max(s.bestCombo, s.combo);
     if (s.combo > 1) s.comboFlash = 900;
     HapticFeedback.mediumImpact();
+    GameSound.instance.clear(rows.length);
+    if (s.combo > 1) GameSound.instance.combo(s.combo);
+    if (s.level > oldLevel) Future.delayed(const Duration(milliseconds: 350), GameSound.instance.levelUp);
     final label = ['', 'Line restored', 'Double restore!', 'Triple restore!', 'Full network up!'][rows.length];
     _showToast(s.combo > 1
         ? 'Combo x${s.combo} · +${_fmt.format(bonus)}'
@@ -234,6 +242,7 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
       p.x += dx;
       s.lockAcc = 0;
       HapticFeedback.selectionClick();
+      GameSound.instance.move();
     }
   }
 
@@ -247,6 +256,7 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
         p.x += kick;
         s.lockAcc = 0;
         HapticFeedback.selectionClick();
+        GameSound.instance.turn();
         return;
       }
     }
@@ -268,6 +278,7 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
       p.y += 1;
     }
     HapticFeedback.lightImpact();
+    GameSound.instance.drop();
     _lock();
   }
 
@@ -339,7 +350,7 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
           gradient: hot ? const LinearGradient(colors: [Color(0xFFFBBF24), Color(0xFFF97316)]) : null,
-          color: hot ? null : Colors.white.withValues(alpha: 0.08),
+          color: hot ? null : AppColors.surfaceHigh,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -364,12 +375,15 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
           onPointerCancel: (_) => onUp?.call(),
           child: Container(
             height: 58,
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(
+              color: flex > 1 ? AppColors.amber : AppColors.surfaceHigh,
+              borderRadius: BorderRadius.circular(14),
+            ),
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icon, color: Colors.white, size: 26, semanticLabel: label),
+              Icon(icon, color: flex > 1 ? Colors.black : Colors.white, size: 26, semanticLabel: label),
               if (flex > 1) ...[
                 const SizedBox(width: 6),
-                Text(label, style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.w700)),
+                Text(label, style: GoogleFonts.poppins(color: Colors.black, fontWeight: FontWeight.w700)),
               ],
             ]),
           ),
@@ -383,7 +397,6 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
     final playing = s.phase == _Phase.playing || s.phase == _Phase.paused;
     return GameShell(
       title: 'Signal Stack',
-      background: const Color(0xFF0F0B2A),
       actions: [
         if (playing)
           Padding(
@@ -413,7 +426,7 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
               const SizedBox(width: 6),
               Container(
                 width: 64,
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(color: AppColors.surfaceHigh, borderRadius: BorderRadius.circular(10)),
                 child: CustomPaint(painter: _NextPainter(s)),
               ),
             ]),
@@ -466,10 +479,10 @@ class _SignalStackGameState extends State<SignalStackGame> with SingleTickerProv
                           child: Center(
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                              decoration: BoxDecoration(color: const Color(0xFFF97316), borderRadius: BorderRadius.circular(AppRadius.pill)),
+                              decoration: BoxDecoration(color: AppColors.amber, borderRadius: BorderRadius.circular(AppRadius.pill)),
                               child: Text(toast!,
                                   overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+                                  style: GoogleFonts.poppins(color: Colors.black, fontWeight: FontWeight.w700, fontSize: 12)),
                             ),
                           ),
                         ),
@@ -562,7 +575,7 @@ class _BoardPainter extends CustomPainter {
     canvas.scale(size.width / _bw);
     canvas.drawRect(
       const Rect.fromLTWH(0, 0, _bw, _bh),
-      Paint()..shader = ui.Gradient.linear(Offset.zero, const Offset(0, _bh), const [Color(0xFF0F172A), Color(0xFF1E1B4B)]),
+      Paint()..shader = ui.Gradient.linear(Offset.zero, const Offset(0, _bh), const [Color(0xFF2A125A), Color(0xFF1A0B3B)]),
     );
     final grid = Paint()
       ..color = Colors.white.withValues(alpha: 0.05)
