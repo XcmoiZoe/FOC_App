@@ -45,6 +45,7 @@ flutter:
     - assets/footer.svg
     - assets/pop.gif
     - assets/ads-section.png
+    - assets/games/yes_logo.png
 
 flutter_launcher_icons:
   android: true

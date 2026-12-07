@@ -19,6 +19,7 @@ import '../widgets/home/task_tile.dart';
 import '../widgets/home/app_config_widgets.dart';
 import '../services/app_config_service.dart';
 import '../theme.dart';
+import '../games/games_page.dart';
 
 
 String formatActivityClaimDate(DateTime date) {
@@ -2034,6 +2035,9 @@ Future<void> watchVideo() async {
                     // Order, names and on / coming soon / hidden come from App Settings
                     children: [for (final t in appConfig.tiles) _taskTile(t)],
                   ),
+                  const SizedBox(height: AppSpacing.md),
+                  // Mini games with a ranking of every player
+                  const GamesHomeCard(),
                 ]),
               ),
 
