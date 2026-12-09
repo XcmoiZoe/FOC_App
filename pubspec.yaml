@@ -2,7 +2,7 @@ name: yes_free_wifi
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 1.0.11+25
+version: 1.0.12+26
 
 environment:
   sdk: ^3.11.4
