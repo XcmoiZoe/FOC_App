@@ -107,6 +107,8 @@ class AppConfig {
   final Map<String, String> market;
   final Map<String, String> texts;
   final bool rewardsStoreComingSoon;
+  /// Christmas decor (snow, lights, hat) in season; off only if the dashboard sets christmas_decor = false.
+  final bool christmasDecor;
 
   const AppConfig({
     required this.banners,
@@ -117,6 +119,7 @@ class AppConfig {
     required this.market,
     required this.texts,
     required this.rewardsStoreComingSoon,
+    this.christmasDecor = true,
   });
 
   static const String _promoLink = 'https://bingoplus.com/gc/bus?palcode=1976577944109010944';
@@ -213,6 +216,7 @@ class AppConfig {
       market: merge(j['market'], _defaultMarket),
       texts: merge(j['texts'], _defaultTexts),
       rewardsStoreComingSoon: j['features'] is Map && (j['features'] as Map)['rewards_store_coming_soon'] == true,
+      christmasDecor: !(j['features'] is Map && (j['features'] as Map)['christmas_decor'] == false),
     );
   }
 }

@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
+import '../widgets/christmas.dart';
 import '../widgets/banner_ad_widget.dart';
 import '../widgets/home/points_card.dart';
 import '../widgets/home/task_tile.dart';
@@ -1968,7 +1969,9 @@ Future<void> watchVideo() async {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Image.asset('assets/logo1.png', width: 90),
+                    christmasOn()
+                        ? ChristmasLogo(logo: Image.asset('assets/logo1.png', width: 90))
+                        : Image.asset('assets/logo1.png', width: 90),
                     Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -1995,6 +1998,12 @@ Future<void> watchVideo() async {
                   ],
                 ),
               ),
+
+              if (christmasOn()) ...[
+                const ChristmasLights(),
+                const SizedBox(height: 4),
+                const ChristmasGreeting(),
+              ],
 
               const SizedBox(height: 10),
 

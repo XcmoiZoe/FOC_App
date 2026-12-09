@@ -7,6 +7,7 @@ import '../screens/redeem_page.dart';
 import '../screens/market_page.dart';
 import '../screens/profile_page.dart';
 import '../theme.dart';
+import '../widgets/christmas.dart';
 
 class MainNavigation extends StatefulWidget {
   final String memberCode;
@@ -69,12 +70,18 @@ class _MainNavigationState extends State<MainNavigation> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: List.generate(
-          _items.length,
-          (i) => _visited.contains(i) ? _buildPage(i) : const SizedBox.shrink(),
-        ),
+      body: Stack(
+        children: [
+          IndexedStack(
+            index: _currentIndex,
+            children: List.generate(
+              _items.length,
+              (i) => _visited.contains(i) ? _buildPage(i) : const SizedBox.shrink(),
+            ),
+          ),
+          // Christmas season: light snow over every tab (never blocks taps)
+          if (christmasOn()) const Positioned.fill(child: SnowOverlay()),
+        ],
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
